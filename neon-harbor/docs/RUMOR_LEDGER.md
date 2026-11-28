@@ -1108,10 +1108,28 @@ binding.)
   be an original feature with its own checks, so it is left for a later decision by the user.
 - **Close:** POLICY + GOSSIP. Nothing adopted.
 
+## Row 99 — User directive: an eight-slide carousel on an AI map for real-estate agents, "Integrate this into my game"
+
+- **Class:** POLICY + REFERENCE (one plain idea, not adopted yet)
+- **Received (2026-11-28, verbatim):** "Integrate this into my game", with eight screenshots of a
+  nine-slide carousel from a promotional account. It teaches an AI assistant to build a clickable map of a
+  real city, split into hexagon tiles of real neighbourhoods, coloured by "lenses" (home price, income,
+  schools, commute, flood risk), with a card per area and a matcher for buyers. Its last slides sell the
+  method to real-estate agents ($1,500 to brand a map for an agent, $200 a month to update it), and a
+  final slide asks readers to comment a word to receive a guide.
+- **POLICY.** Not integrated. It is a sales funnel for a paid service and carries real places, real
+  statistics from a public agency, and a named AI product. Real-estate advice, prices and agent branding
+  do not enter the game (walls 1 and 3; rule 6 for any online lookup while playing).
+- **REFERENCE, one plain idea:** a district map where a lens recolours every district by one stat. The
+  stats would be the game's own fictional numbers (never real census figures). Not built. Left for the
+  user to decide which game and district set it belongs to.
+- **Close:** POLICY + REFERENCE. Nothing adopted.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
 - **Row 96** — reel link, awaiting a description or a screenshot.
+- **Row 99** — a district-lens map is an open idea; the user picks the game and district set.
 - **Row 98** — a first-person view is an open idea for the user to decide; nothing from the reel is taken.
 - **Row 94** — the street in the engine waits for a project the session can reach; the freelancer brief needs a contact address and a deadline from the user.
 - **Row 93** — the second runner's name is the agent's choice (searched in NH-111); the user may rename him.
