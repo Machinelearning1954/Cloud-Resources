@@ -1092,10 +1092,27 @@ binding.)
     still told agents to put screenshots inside the repository.
 - **Close:** POLICY.
 
+## Row 98 — User directive: a reel, "Integrate this into my game"
+
+- **Class:** POLICY + GOSSIP (nothing adopted)
+- **Received (2026-11-28, verbatim):** "Integrate this into mmy gamme", with a screenshot of a short
+  vertical video from an account that promotes a graphics-card download site. On screen: a first-person
+  hand-held view through a burnt forest, a "Watch · Bodycam" button, and an overlay reading "86 FPS, RTX
+  5090". The caption says "Quality Upload" and "RTX 5090 on Bodycam, New Update with 4K Max Settings", and
+  gives a web address.
+- **POLICY.** The footage and the title are another game's (Bodycam), so they do not enter the game (wall
+  1; rule 8 forbids comparing this game with another's). The frame rate is a claim about someone else's
+  hardware and settings, not a measurement of this game, and it is not repeated here. The web address was
+  not opened: it is a download promotion, and nothing from it goes into the project or onto a machine.
+- **Plain idea, not taken from the reel:** a first-person view. It is not in the prototype, and it would
+  be an original feature with its own checks, so it is left for a later decision by the user.
+- **Close:** POLICY + GOSSIP. Nothing adopted.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
 - **Row 96** — reel link, awaiting a description or a screenshot.
+- **Row 98** — a first-person view is an open idea for the user to decide; nothing from the reel is taken.
 - **Row 94** — the street in the engine waits for a project the session can reach; the freelancer brief needs a contact address and a deadline from the user.
 - **Row 93** — the second runner's name is the agent's choice (searched in NH-111); the user may rename him.
 - **Row 92** — wet road and puddles, and lighter people, are not done.
