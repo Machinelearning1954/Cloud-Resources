@@ -1125,6 +1125,17 @@ binding.)
   user to decide which game and district set it belongs to.
 - **Close:** POLICY + REFERENCE. Nothing adopted.
 
+## Row 100 — User directive: "Make it better" (Neon Harbor 3D prototype)
+
+- **Class:** ADOPT (small, measured)
+- **Change (2026-11-29):** the sun's shadow box is refitted around the camera in steps of 1 m instead of 2 m,
+  with 2 m of padding instead of 4 m (`src/lighting.js`). A smaller box gives each shadow texel less ground,
+  so shadow edges are a little sharper with the same 2048 map and no extra memory.
+- **Checked:** 29 of 29 rule tests, 34 of 34 browser checks, and before-and-after screenshots of the day
+  street (`scratchpad/shadow/compare-day-street.png`). The screenshots look almost identical at phone size.
+- **Not checked:** speed on a phone, and whether the shadow edges look better on one.
+- **Close:** ADOPT, marginal. Judge on a phone before counting it as an improvement.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
