@@ -51,6 +51,8 @@
           background: var(--panel); color: var(--ink); border: 2px solid var(--sodium);
           font: 700 15px var(--display); letter-spacing: 1px; text-transform: uppercase; cursor: pointer; }
   #drop:disabled { opacity: .35; border-color: var(--line); }
+  #view { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 84px); z-index: 4; min-width: 92px; min-height: 44px; border-radius: 22px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font: 600 14px var(--body, system-ui); }
+  #view[hidden] { display: none; }
   #toast { position: absolute; left: 50%; transform: translateX(-50%); top: 54px; max-width: min(92%, 520px);
            background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px;
            font-size: 14px; text-align: center; z-index: 5; }
@@ -111,6 +113,7 @@
   </div>
   <div id="toast" hidden></div>
   <button id="drop" type="button" hidden disabled>Drop</button>
+  <button id="view" type="button" hidden>View</button>
   <div id="card"><div class="box" id="box"></div></div>
   <div id="fail" hidden><div class="box"><h1>3D view could not start</h1><p id="failmsg"></p>
     <p>The flat version of this game needs no 3D support. It has the carrying rule, without the rules added here since.</p></div></div>
@@ -2531,6 +2534,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     const m = Math.hypot(x, y); return m > 1 ? { x: x / m, y: y / m } : { x, y };
   }
   function say(msg) { lastToast = msg; $("toast").textContent = msg; toastUntil = S.t + 4.5; }
+  // five camera angles, cycled with C (or the View button on a phone). Each sets the tilt and how much street is in view.
+  const ANGLES = [
+    { name: "Follow", pitch: NH.PITCH, half: 13 },                 // the default: behind and above the carrier
+    { name: "Low chase", pitch: 30 * Math.PI / 180, half: 9 },     // nearly level, close, the street looks long
+    { name: "Top down", pitch: 86 * Math.PI / 180, half: 18 },     // straight down, for routes and the drop point
+    { name: "Wide", pitch: NH.PITCH, half: 26 },                   // pulled back to see the patrols around you
+    { name: "Close", pitch: 70 * Math.PI / 180, half: 6 }          // tight over the shoulder, for the vision cones
+  ];
+  let angle = 0;
+  function setAngle(i) { angle = ((i % ANGLES.length) + ANGLES.length) % ANGLES.length; cam.pitch = ANGLES[angle].pitch; cam.half = ANGLES[angle].half; say("View: " + ANGLES[angle].name); }
+  function cycleAngle() { if (scn === "play") setAngle(angle + 1); }
   const buzzes = [];                                   // the last few vibration patterns, for the checks
   function buzz(pattern) { // phone vibration on the moments that matter; silent with sound off, and a no-op where the browser has none
     if (muted) return; buzzes.push(pattern); if (buzzes.length > 8) buzzes.shift();
@@ -2632,7 +2646,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     $("depth").hidden = quality < 1 || scn === "figures";   // the blur costs a little: a slow device gives it up first, and the cast screen stays sharp
     const playing = scn === "play", figures = scn === "figures";
     $("toast").classList.toggle("low", !playing); $("toast").hidden = !lastToast || !(playing || figures);
-    $("hud").hidden = scn === "title" || figures; $("drop").hidden = !playing;
+    $("hud").hidden = scn === "title" || figures; $("drop").hidden = !playing; $("view").hidden = !playing;
     const mins = Math.floor(sim.clamp(S.t / tune.clockSeconds, 0, 1) * 180);
     $("clock").textContent = `${4 + Math.floor(mins / 60)}:${String(mins % 60).padStart(2, "0")}`;
     $("crates").textContent = `${S.delivered}/${tune.cratesToWin}`;
@@ -2650,7 +2664,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       <p class="sub">A one-block prototype for Neon Harbor: Kingston, drawn in real-time 3D. Not the game.</p>
       <p>Doors open at 7:00 PM. Carry <b>5 speaker crates</b> from Keelwright Boatworks to Zinc Roof Soundhall.</p>
       <ul><li>Patrols only care while you are <b>carrying</b>.</li><li>Put the crate down to walk past clean, then come back for it.</li><li>Buildings block their view.</li></ul>
-      <p class="sub">Phone: drag anywhere to move, tap Drop. Keyboard: arrows or WASD, Space to drop or pick up, P pause, M sound.</p>
+      <p class="sub">Phone: drag anywhere to move, tap Drop, tap View for another camera angle. Keyboard: arrows or WASD, Space to drop or pick up, P pause, M sound, C camera angle.</p>
       <div class="row">${btn("go", "Start")}${btn("who", "Play as: " + sim.CAST[hero ? SECOND : 0].name.split(" ")[0], true)}${btn("cast", "Cast", true)}</div>${saved}`;
     else if (scn === "figures") { box.innerHTML = ""; say("Tap or press any key to go back"); return; }
     else if (scn === "pause") box.innerHTML = `<h1>Paused</h1><div class="row">${btn("go", "Resume")}${btn("again", "Restart", true)}</div>
@@ -2678,6 +2692,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     if (scn === "pause" && k.indexOf("Arrow") === 0) return enterCode(k[5]);
     if (k === " " || k === "Space") toggleCrate(); else if (k === "p" || k === "Escape") pause(); else if (k === "m") setMute();
     else if (k === "Enter" && scn !== "play") { const b = $("go") || $("again"); if (b) b.click(); }
+    else if (k === "c") cycleAngle();
   }
 
   /* ---------------- input ---------------- */
@@ -2690,6 +2705,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   cv.addEventListener("pointerdown", (e) => { if (leaveFigures()) return; if (scn !== "play") return; cv.setPointerCapture(e.pointerId); stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 }; });
   cv.addEventListener("pointermove", (e) => { if (!stick || e.pointerId !== stick.id) return; const dx = e.clientX - stick.ox, dy = e.clientY - stick.oy, m = Math.hypot(dx, dy), k = Math.min(1, m / 44); stick.x = m ? dx / m * k : 0; stick.y = m ? dy / m * k : 0; });
   for (const ev of ["pointerup", "pointercancel"]) cv.addEventListener(ev, (e) => { if (stick && e.pointerId === stick.id) stick = null; });
+  $("view").onclick = () => { cycleAngle(); $("view").blur(); };
   $("drop").onclick = () => { toggleCrate(); $("drop").blur(); }; $("pause").onclick = pause; $("mute").onclick = () => { setMute(); $("mute").blur(); };
   addEventListener("resize", fit);
 
@@ -2709,6 +2725,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     buzzes,                                                 // the last eight vibration patterns asked for, oldest first (kept even where the device has no vibration; none while muted)
     choose(i) { choose(i); }, get hero() { return hero; },  // pick runner 0 or 1; which one is picked
     get cones() { return patrolViews.map((v) => +v.cone.mesh.scale.x.toFixed(3)); },   // how far each drawn vision cone reaches, as a multiple of seeRange
+    get angle() { return ANGLES[angle].name; }, setAngle(i) { setAngle(i); }, angles: ANGLES.map((a) => a.name),
     get circling() { return !!(beat.panner); }, get hums() { return hums.map((h) => (h ? +h.level.toFixed(4) : 0)); }, sound() { sound(); },
     get scene() { return scn; }, get state() { return S; }, config: sim.config, get three() { return { scene, camera }; },
     get quality() { return quality; }, frameTime(ms, n) { for (let i = 0; i < (n || 1); i++) tally(ms); },

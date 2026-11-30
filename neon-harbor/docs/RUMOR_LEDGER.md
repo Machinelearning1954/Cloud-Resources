@@ -1136,6 +1136,19 @@ binding.)
 - **Not checked:** speed on a phone, and whether the shadow edges look better on one.
 - **Close:** ADOPT, marginal. Judge on a phone before counting it as an improvement.
 
+## Row 101 — User directive: a seaplane reel with five camera angles, "Add 5 camera angles"
+
+- **Class:** REFERENCE (the plain idea only) + ADOPT (an original version)
+- **Received (2026-11-29, verbatim):** "Add 5 camera angles", with a screenshot of a carousel for a seaplane
+  game with five switchable cameras. Nothing from that game is used: no art, names or scenes.
+- **ADOPT, original:** five camera angles in the Neon Harbor prototype, cycled with C or the View button:
+  Follow (the default), Low chase, Top down, Wide, and Close. Each sets the tilt and how much street shows
+  (`src/main.js`). The C key was free; the View button shows only on the play screen.
+- **Checked:** 29 of 29 rule tests; 34 of 34 browser checks; the five angles cycle and return to Follow in
+  a browser; the top-down view renders with no page errors (`scratchpad/cam-top-down.png`).
+- **Not checked:** how the angles play on a phone, or whether the Close and Low chase views hide patrols.
+- **Close:** ADOPT. Judge the angles on a phone.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
