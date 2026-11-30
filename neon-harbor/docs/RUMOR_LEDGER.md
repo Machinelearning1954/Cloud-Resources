@@ -1189,6 +1189,25 @@ binding.)
   reported the tests and browser checks only; the build check was not run for them.
 - **Close:** ADOPT. Speed on a phone is still unmeasured.
 
+## Row 105 — User directives: "Train it on the best gpu", "Use higgsfield", "utilize higgsfield in the best way possible"
+
+- **Class:** ADOPT (a ray-traced fly-through clip) + POLICY (spend) + a mistake
+- **Received (2026-11-30, verbatim):** "Train it on the best gpu"; "Use higgsfield"; "Yeah, utilize higgsfield in
+  the best way possible".
+- **Reading.** The game has no model to train, so nothing was trained. The agent offered a short video or
+  more stills, each with a cap; the user left the choice to the agent, which took its own recommendation:
+  the video, capped at 30 credits.
+- **Run:** one RTX PRO 6000 at 98 credits an hour. `render.py --frames 120` twice (golden hour and night, the
+  hero view, 720×1280, 192 samples, about 1.5 seconds a frame), joined at 24 frames a second and uploaded as
+  `nh-kingston-flythrough-v1.mp4`. The upload is confirmed. The frame mode was tested free on the CPU first.
+- **Cost: 24.79 credits**, inside the cap. **Mistake:** about a third of that was idle time. The session's
+  worker restarted while the agent was polling, the script finished unattended, and the machine billed until
+  its 5-minute idle timer stopped it. The script should end by making the machine idle-stop sooner, or the
+  agent should poll without long sleeps.
+- **Not checked:** the agent could not download the clip (the host is not reachable from the sandbox), so
+  its length and look are unverified. The camera move is a slow push-in, not a flight through the streets.
+- **Close:** ADOPT + POLICY.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
