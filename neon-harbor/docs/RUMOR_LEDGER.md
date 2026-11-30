@@ -1160,6 +1160,22 @@ binding.)
   real brands and the character). No duplication or exploit mechanic is built here.
 - **Close:** POLICY. Nothing adopted.
 
+## Row 103 — User directives: "using higgsfield", "Pay for it", a paid plan, "Use it now"
+
+- **Class:** ADOPT (a third set of offline stills) + POLICY (the user pays; the agent buys nothing)
+- **Received (2026-11-30, verbatim):** "Mmake it better than gta 6 using higgsfield"; "Pay for it"; "Give me a
+  paid plan the cheapest one"; "Plus month"; "Use it now".
+- **POLICY.** No comparison claim (rule 8). The agent proposed one render run capped at 10 credits and the
+  user approved it. The first rental was refused because the account was on the free plan. The agent did
+  not buy a plan: it showed the provider's plans, and the user paid for a monthly plan themself.
+- **Run:** one RTX PRO 6000 at 98 credits an hour, 2 minutes 12 seconds, **3.59 credits**. Five views at 1024
+  samples and 1080×1920 from commit `405cf90`, uploaded and confirmed as `nh-kingston-v3-*.png`. Each upload
+  link was checked by checksum on the machine before use; the machine was stopped as soon as the uploads
+  returned 200.
+- **Limits, unchanged:** stills only; they are lit by `render.py`'s own rig, not the game's lighting (row 87).
+  The agent has not looked at the pictures.
+- **Close:** ADOPT + POLICY. The plan renews monthly until the user cancels it.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
