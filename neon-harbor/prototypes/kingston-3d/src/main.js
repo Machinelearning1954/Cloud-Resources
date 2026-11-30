@@ -41,14 +41,21 @@
   function ghost(parent, shape, kind) { const m = new THREE.Mesh(ghostGeo[shape], ghostMats[kind]); m.userData.ghost = m.userData.overlay = true; m.renderOrder = 1; actor(parent); parent.add(m); return m; }
 
   /* ---------------- things in the scene that follow the rules' state ---------------- */
-  const foot = () => NH.props.contact([[0, 0, 0.5, 0.42, 0, 0.42]]);   // the soft patch under a person's feet: one mesh each, sharing one geometry
-  const person = (castIndex, kind) => { const p = NH.people.make(sim.CAST[castIndex]); p.group.scale.setScalar(NH.HERO); p.group.add(foot()); ghost(p.group, "person", kind || "other"); scene.add(p.group); return p; };
+  // the soft patch under each person's feet: one instanced mesh for everybody, so a crowd costs one draw call, not one each
+  const walkers = [], FEET_MAX = 48; let feet = null;
+  function syncFeet() {
+    if (!feet) { const one = NH.props.contact([[0, 0, 0.5, 0.42, 0, 0.42]]); feet = new THREE.InstancedMesh(one.geometry, one.material, FEET_MAX);
+      feet.userData.overlay = true; feet.renderOrder = one.renderOrder; feet.frustumCulled = false; scene.add(feet); }
+    let n = 0; for (const g of walkers) { if (!g.visible || n >= FEET_MAX) continue; g.updateMatrix(); feet.setMatrixAt(n++, g.matrix); }
+    feet.count = n; feet.instanceMatrix.needsUpdate = true;
+  }
+  const person = (castIndex, kind) => { const p = NH.people.make(sim.CAST[castIndex]); p.group.scale.setScalar(NH.HERO); walkers.push(p.group); ghost(p.group, "person", kind || "other"); scene.add(p.group); return p; };
   // two runners to choose from on the title card, two shirts each (the second is what a clothesline change puts on)
   const SECOND = 7, TAVIAN = sim.CAST[SECOND];   // the second runner's place in the cast list
   const heroes = [[player0(sim.CAST[0]), player0(Object.assign({}, sim.CAST[0], { id: "imani-green", look: "imani", shirt: "#2f8f5a" }))],
                   [player0(TAVIAN), player0(Object.assign({}, TAVIAN, { id: "tavian-leopard", look: "tavian", shirt: "#c9965a", pattern: "#3a2416", print: "leopard" }))]];
   let hero = 0, outfits = heroes[0]; heroes.forEach((h) => h.forEach((p) => { p.group.visible = false; })); outfits[0].group.visible = true;
-  function player0(cast) { const p = NH.people.make(cast); p.group.scale.setScalar(NH.HERO); p.group.add(foot()); ghost(p.group, "person", "you"); scene.add(p.group); return p; }
+  function player0(cast) { const p = NH.people.make(cast); p.group.scale.setScalar(NH.HERO); walkers.push(p.group); ghost(p.group, "person", "you"); scene.add(p.group); return p; }
   let player = outfits[0];
   function choose(i) { hero = i; outfits = heroes[i]; wear(0); }
   const carried = NH.props.crate(); carried.scale.setScalar(1 / NH.HERO); carried.position.y -= 0.35; player.carry.add(actor(carried));
@@ -189,6 +196,7 @@
       if (v.foot) v.update(dt, { moving: playing, carrying: false, walk: S.t * 6 }); else v.update(dt, { sees: g.sees, night: tod.night, t: S.t });
     });
     stash.visible = !!S.stash; if (S.stash) NH.put(stash, S.stash.x, S.stash.y, 0);
+    syncFeet();
     speakers.forEach((s, i) => { s.visible = i < S.delivered; });
     for (const l of lamps) l.setGlow(tod.night);
     strings.setGlow(Math.min(1, tod.night * (0.55 + 0.11 * S.delivered) + 0.05 * S.delivered));
@@ -399,6 +407,7 @@
     buzzes,                                                 // the last eight vibration patterns asked for, oldest first (kept even where the device has no vibration; none while muted)
     choose(i) { choose(i); }, get hero() { return hero; },  // pick runner 0 or 1; which one is picked
     get cones() { return patrolViews.map((v) => +v.cone.mesh.scale.x.toFixed(3)); },   // how far each drawn vision cone reaches, as a multiple of seeRange
+    get feet() { return feet ? feet.count : 0; },
     get angle() { return ANGLES[angle].name; }, setAngle(i) { setAngle(i); }, angles: ANGLES.map((a) => a.name),
     get circling() { return !!(beat.panner); }, get hums() { return hums.map((h) => (h ? +h.level.toFixed(4) : 0)); }, sound() { sound(); },
     get scene() { return scn; }, get state() { return S; }, config: sim.config, get three() { return { scene, camera }; },

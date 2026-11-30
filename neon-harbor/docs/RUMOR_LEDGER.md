@@ -1176,6 +1176,19 @@ binding.)
   The agent has not looked at the pictures.
 - **Close:** ADOPT + POLICY. The plan renews monthly until the user cancels it.
 
+## Row 104 — User directive: "Improve what I missed" (Neon Harbor 3D prototype)
+
+- **Class:** ADOPT (a measured saving) + a correction
+- **Change (2026-11-30):** the soft patch under each person's feet was one mesh per person. It is now one
+  instanced mesh for everybody (`syncFeet` in `src/main.js`), so a crowd costs one draw call for all patches.
+- **Measured, headless:** the wide view with four delivered went from 103 to 94 draw calls; triangles
+  unchanged (75,943 and 75,951). A before-and-after screenshot of that view differs in 22 of 329,160 pixels.
+- **Checked:** 29 of 29 rule tests, 34 of 34 browser checks, 21 of 21 lock checks, doctor 26 of 26.
+- **Correction.** The shadow change in row 100 was committed without refreshing `dev/baseline/lighting.js`,
+  so `node build.js --check` (and CI) failed from that commit until this one. Fixed here. Rows 100 and 101
+  reported the tests and browser checks only; the build check was not run for them.
+- **Close:** ADOPT. Speed on a phone is still unmeasured.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.

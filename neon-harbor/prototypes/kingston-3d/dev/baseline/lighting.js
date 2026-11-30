@@ -23,7 +23,7 @@
 (function () {
   "use strict";
   const NH = window.NH, sim = NH.sim, U = NH.U;
-  const MAP = 2048, REACH = 120, PAD = 4, GROW = 2;   // shadow map size; metres from the middle of the shadow box up the beam to the light; metres added round what the camera sees; the box grows in steps of this
+  const MAP = 2048, REACH = 120, PAD = 2, GROW = 1;   // shadow map size; metres from the middle of the shadow box up the beam to the light; metres added round what the camera sees; the box grows in steps of this
   const NIGHT_AT_FLIP = 0.374;                       // tod.night at the moment tod.sun reaches zero
   const RAD = Math.PI / 180;
   const smooth = (x) => { const t = x < 0 ? 0 : x > 1 ? 1 : x; return t * t * (3 - 2 * t); };
