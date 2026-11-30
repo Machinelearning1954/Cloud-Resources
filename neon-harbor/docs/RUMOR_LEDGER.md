@@ -1149,6 +1149,17 @@ binding.)
 - **Not checked:** how the angles play on a phone, or whether the Close and Low chase views hide patrols.
 - **Close:** ADOPT. Judge the angles on a phone.
 
+## Row 102 — User directive: "Train it based off this" (a money-duplication glitch for another game)
+
+- **Class:** POLICY (refused, nothing adopted)
+- **Received (2026-11-30, verbatim):** "Train it based off this", with a screenshot of a poster promoting an
+  "unlimited money duplication glitch" for a real game, showing that game's interface, its logo, a platform
+  logo and a real-looking character.
+- **POLICY.** Refused. It asks for training on another studio's game and for an exploit that breaks that
+  game's economy. Neither enters this project (rule 8, the standing rules in CLAUDE.md, and rule 1 for the
+  real brands and the character). No duplication or exploit mechanic is built here.
+- **Close:** POLICY. Nothing adopted.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
