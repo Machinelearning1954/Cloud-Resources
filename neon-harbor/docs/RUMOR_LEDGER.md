@@ -1226,6 +1226,20 @@ binding.)
   29 of 29 rule tests, 34 of 34 browser checks, 21 of 21 lock checks. Not checked on a phone.
 - **Close:** POLICY + REFERENCE + ADOPT. Nothing from the product page is used.
 
+## Row 107 — User directive: "Add her to the video game" (a photograph of a woman)
+
+- **Class:** POLICY (no real likeness) + DEFER (a fictional character, if the user wants one)
+- **Received (2026-12-01, verbatim):** "Add her to the video game", with a mirror photograph of a woman in
+  a leopard-print set, taken from a messaging app.
+- **POLICY.** The agent does not identify people in photographs. No real person's name or likeness goes into
+  the game (wall 1), and nothing here shows that she agreed. No name, handle or picture is kept in this
+  repository.
+- **DEFER.** A fictional character could carry only the plain style: a long high ponytail and a leopard-print
+  outfit (the cloth shader already draws that print). The ponytail is not in the hair library (ADR 0051), so
+  it would have to be modelled, and a new name needs its search first (ADR 0051 item 3). Not started: the
+  user has not said whether she is a runner, a vendor or a passer-by.
+- **Close:** POLICY + DEFER.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
