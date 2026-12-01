@@ -35,6 +35,11 @@ your electricity.
   They are added after the scene for pictures, video and music, and the take card
   shows them. Voiceovers speak the scene only, so the box is hidden there.
   See [Context and speech](#context-and-speech).
+- **Master your sound**: press "Master vocal" on a voice take or "Master" on a music
+  take. Voices get the usual studio chain (rumble cut, compressor, de-esser,
+  presence lift) at -16 LUFS. Music gets a streaming master at -14 LUFS, the level
+  Spotify and YouTube normalise to. Both keep true peak under -1 dBTP, and the card
+  shows the measured loudness. It runs in ffmpeg, so there is nothing to install.
 - **Continue a shot**: press "Continue" on a finished video take. Its last frame
   becomes a picture and the start frame of your next shot.
 - **Work the reel**: filter by video or image, open stills full size, download,
@@ -185,6 +190,7 @@ authentication before exposing it to a network.
 | DELETE | `/api/battles/<id>` | Discard an unvoted battle; its takes stay            |
 | DELETE | `/api/jobs/<id>`   | Delete a take; a finished one waits 30 s in the trash for Undo |
 | POST   | `/api/jobs/<id>/restore` | Undo a delete while the take is still in the trash |
+| POST   | `/api/jobs/<id>/master` | `{preset: "vocal", "music" or "music-quiet"}` → a mastered copy with its measured loudness |
 | POST   | `/api/jobs/<id>/last-frame` | A picture of the final frame of a finished video take |
 | POST   | `/api/movie`       | `{clips: [take ids], voice, music, music_volume, still_seconds, title}` → one MP4 |
 | POST   | `/api/upload`      | Multipart `image`: adds a picture to the reel as a start frame (25 MB max) |

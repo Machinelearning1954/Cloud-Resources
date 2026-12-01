@@ -456,6 +456,25 @@ def test_movie_cards_and_clip_timing(client, ffmpeg):
     assert client.post("/api/movie", json={"clips": [{"id": still["id"], "hold": "long"}]}).status_code == 400
 
 
+def test_master_a_sound_take(client, ffmpeg):
+    track = client.post("/api/generate", json={"model": "ace-step", "prompt": "roots reggae", "seconds": 15}).get_json()["jobs"][0]
+    wait(client, track["id"])
+    res = client.post(f"/api/jobs/{track['id']}/master", json={"preset": "music"})
+    assert res.status_code == 201, res.get_json()
+    mastered = res.get_json()
+    assert mastered["kind"] == "music" and mastered["mastered_from"] == track["id"] and mastered["placeholder"] is True
+    assert abs(mastered["lufs"] - (-14.0)) <= 1.5 and mastered["true_peak"] <= 0.0   # at the streaming target
+    assert client.get(f"/media/{mastered['file']}").data[:4] == b"RIFF"
+    voice = client.post("/api/generate", json={"model": "kokoro", "prompt": "The light stays on tonight."}).get_json()["jobs"][0]
+    wait(client, voice["id"])
+    vocal = client.post(f"/api/jobs/{voice['id']}/master", json={"preset": "vocal"})
+    assert vocal.status_code == 201 and vocal.get_json()["model_name"] == "Mastered · Vocal chain"
+    assert client.post(f"/api/jobs/{track['id']}/master", json={"preset": "loud"}).status_code == 400
+    picture = client.post("/api/generate", json={"model": "z-image-turbo", "prompt": "x"}).get_json()["jobs"][0]
+    wait(client, picture["id"])
+    assert client.post(f"/api/jobs/{picture['id']}/master", json={"preset": "music"}).status_code == 400
+
+
 def test_elo_leaderboard():
     import arena
 

@@ -609,6 +609,40 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             save_library()
         return jsonify(dict(job)), 201
 
+    @app.post("/api/jobs/<job_id>/master")
+    def master_take(job_id):
+        """A mastered copy of a sound take: a vocal chain or a streaming master, at a standard loudness."""
+        preset = (request.get_json(silent=True) or {}).get("preset")
+        if preset not in movie.MASTERS:
+            return jsonify(error="Choose a mastering preset: " + ", ".join(movie.MASTERS) + "."), 400
+        exe = movie.ffmpeg_path()
+        if not exe:
+            return jsonify(error="ffmpeg is not installed, so takes cannot be mastered on this machine."), 400
+        with lock:
+            src = jobs.get(job_id)
+            if not (src and src["status"] == "done" and src.get("media") == "audio"):
+                return jsonify(error="Only a finished music or voice take can be mastered."), 400
+            source_path, kind = os.path.join(out_dir, src["file"]), src["kind"]
+            prompt, placeholder, seconds = src["prompt"], bool(src.get("placeholder")), src.get("seconds")
+        new_id = uuid.uuid4().hex
+        try:
+            measured = movie.master(exe, source_path, os.path.join(out_dir, new_id + ".wav"), preset)
+        except RuntimeError as exc:
+            return jsonify(error=str(exc)), 500
+        job = {
+            "id": new_id, "model": "master", "model_name": f"Mastered · {measured['preset']}", "kind": kind,
+            "prompt": prompt, "aspect": "", "status": "done", "progress": 1.0, "created": time.time(),
+            "file": new_id + ".wav", "media": "audio",
+            "uploaded": True,       # a processed copy: there is no model to run again, so no Reuse
+            "mastered_from": job_id, "placeholder": placeholder, **measured,
+        }
+        if seconds:
+            job["seconds"] = seconds
+        with lock:
+            jobs[new_id] = job
+            save_library()
+        return jsonify(dict(job)), 201
+
     @app.get("/media/<path:name>")
     def media(name):
         # Work folders and the trash are not for the browser; a deleted take must not stay reachable.

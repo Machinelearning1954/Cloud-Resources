@@ -503,6 +503,7 @@ function takeCard(job, number) {
   if (job.seconds) info.push(`${job.seconds} s`);
   if (job.voice) info.push(job.voice, `pace ${job.speed}×`);
   if (job.lyrics) info.push("with lyrics");
+  if (job.lufs != null) info.push(`${job.lufs} LUFS`, `peak ${job.true_peak} dBTP`);
   if (job.kind === "movie" && job.voice_file) info.push("voiceover");
   if (job.kind === "movie" && job.music_file) info.push("soundtrack");
   if (job.start_take) info.push("from start frame");
@@ -518,6 +519,10 @@ function takeCard(job, number) {
   if (done && !sound) button("Add to movie", () => { state.cut.clips.push(job.id); renderCut(); });
   if (done && job.kind === "voice") button("Use as voiceover", () => { state.cut.voice = job.id; renderCut(); });
   if (done && job.kind === "music") button("Use as soundtrack", () => { state.cut.music = job.id; renderCut(); });
+  if (done && job.media === "audio" && !job.mastered_from) {
+    // One press: the vocal chain for a voice, a streaming master for music.
+    button(job.kind === "voice" ? "Master vocal" : "Master", () => masterTake(job, job.kind === "voice" ? "vocal" : "music"));
+  }
   if (src && done) tools.append(el("a", { href: src, download: job.file, textContent: "Download" }));
   if (!job.uploaded && !job.masked) button("Reuse", () => reuseTake(job));
   if (job.status !== "running") button(job.status === "queued" ? "Cancel" : "Delete", async () => {
@@ -615,6 +620,17 @@ async function continueFromVideo(job) {
     state.jobs.set(picture.id, picture);
     renderTakes();
     animate(picture);
+  } catch (e) {
+    showError(e.message);
+  }
+}
+
+async function masterTake(job, preset) {
+  showError("");
+  try {
+    const mastered = await postJson(`/api/jobs/${job.id}/master`, { preset });
+    state.jobs.set(mastered.id, mastered);
+    renderTakes();
   } catch (e) {
     showError(e.message);
   }

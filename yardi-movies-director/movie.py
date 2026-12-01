@@ -165,3 +165,45 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
     if note:
         result["note"] = note
     return result
+
+
+# Mastering presets. The loudness targets are the ones streaming services normalise to
+# (about -14 LUFS for Spotify, YouTube, Tidal and Amazon; about -16 for Apple Music), with a
+# true peak of -1 dBTP so lossy encoders have headroom. The vocal chain follows the usual
+# studio order: cut the rumble, compress, de-ess, then add presence.
+MASTERS = {
+    "vocal": ("Vocal chain", -16.0, (
+        "highpass=f=80,"
+        "acompressor=threshold=-18dB:ratio=3:attack=10:release=160:makeup=2,"
+        "deesser=i=0.4,"
+        "equalizer=f=3500:t=q:w=1.2:g=2.5,"
+    )),
+    "music": ("Streaming master", -14.0, "highpass=f=25,acompressor=threshold=-14dB:ratio=2:attack=25:release=250,"),
+    "music-quiet": ("Dynamic master", -16.0, "highpass=f=25,"),
+}
+
+
+def master(ff: str, source: str, target: str, preset: str) -> dict:
+    """Run a mastering chain over a sound file. Returns the loudness measured before and after."""
+    import json
+
+    name, lufs, chain = MASTERS[preset]
+    graph = f"{chain}loudnorm=I={lufs}:TP=-1.0:LRA=11:print_format=json"
+    done = subprocess.run(
+        [ff, "-hide_banner", "-nostats", "-y", "-i", source, "-af", graph, "-ar", "48000", "-ac", "2", target],
+        capture_output=True, text=True,
+    )
+    if done.returncode != 0 or not os.path.exists(target):
+        tail = " ".join(done.stderr.strip().splitlines()[-2:]) or "unknown error"
+        raise RuntimeError(f"ffmpeg could not master that take: {tail}")
+    found = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", done.stderr, re.S)
+    stats = json.loads(found[0]) if found else {}
+
+    def number(key):
+        try:
+            return round(float(stats[key]), 1)
+        except (KeyError, ValueError):
+            return None
+
+    return {"preset": name, "target_lufs": lufs, "lufs_before": number("input_i"),
+            "lufs": number("output_i"), "true_peak": number("output_tp")}
