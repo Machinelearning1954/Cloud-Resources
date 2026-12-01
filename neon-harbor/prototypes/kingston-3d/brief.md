@@ -35,9 +35,10 @@ phone browser. Throwaway code, not the game. Ledger row 80.
     saw you carrying. That note is separate from the saved-run counter's "clean win", which
     means a win without codes: the note shows even on a run where codes were used. Neither the
     plates nor the note is saved between sessions.
-  - **Two runners** (row 93). The title card's "Play as" button switches between Imani and
-    Tavian 'Leaf' Wedderburn, a fictional character (the name check is in row 93). Each has two
-    shirts for the clothesline change. The choice is made before the first Start: the title
+  - **Three runners** (rows 93, 107). The title card's "Play as" button steps through Imani,
+    Tavian 'Leaf' Wedderburn and Kadeen 'Sorrel' Brissett. The last two are fictional characters
+    in the style of photographs the user sent, not portraits (name checks in rows 93 and 107).
+    Each has two shirts for the clothesline change. The choice is made before the first Start: the title
     card is not shown again, so Restart, Play again and Try again keep the runner and put the
     first shirt back on. The choice is not saved.
 - **Senses** (row 91). The phone vibrates on pickup, delivery, being seen, a rise in heat tier,
@@ -77,7 +78,7 @@ src/sim.js        the rules (no drawing). Shared by browser and tests. Since row
                   TIERS, LINES, PLATES, heatTier and sightRange; its state adds seenFor, grace, tier,
                   known, outfit, changing, plates and spotted; its events add known, changed, plate
                   and tier. CAST is read by position (0 Imani, 1 and 2 the two who stand at the rig
-                  and the yard, 3 to 5 passers-by and cart sellers, 6 the foot patrol, 7 Tavian):
+                  and the yard, 3 to 5 passers-by and cart sellers, 6 the foot patrol, 7 Tavian, 8 Kadeen):
                   add new entries at the end.
 src/contract.js   units, axes, camera, lots, light and budget rules every module follows
 src/world.js      the block: streets, lots, houses, quay, water, what lies beyond

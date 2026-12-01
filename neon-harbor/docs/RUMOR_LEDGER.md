@@ -1238,7 +1238,21 @@ binding.)
   outfit (the cloth shader already draws that print). The ponytail is not in the hair library (ADR 0051), so
   it would have to be modelled, and a new name needs its search first (ADR 0051 item 3). Not started: the
   user has not said whether she is a runner, a vendor or a passer-by.
-- **Close:** POLICY + DEFER.
+- **Second message (same day, verbatim):** "I have her permission", with a screenshot of a chat in which the
+  user asks to add a contact to the game and to send a picture, and the contact answers "Really" and "Sure".
+  No name, handle or picture from it is kept here. The rule does not change with permission: no real
+  person's name or likeness enters the game. As in row 93, the answer is a fictional character in that style.
+- **ADOPT:** a third playable runner, Kadeen 'Sorrel' Brissett, chosen on the title card. A sleek high
+  ponytail (a new hairstyle in `src/people.js`; it is not in the hair library of `crews.json`, which lists
+  crew styles only) and a leopard-print top; her clothesline change is a plain pink shirt. The figures are
+  blocky: this is a style, not a portrait. Decided by the agent without an answer: that she is a runner.
+- **Name check (ADR 0051 item 3), run before the name was used:** "Kadeen Brissett" returned no person of
+  that name (the nearest results were other people with one of the two names); "Sorrel" returned no
+  Jamaican music artist; none of the three words is in `data/` or another cast entry. A search lowers the
+  risk of a collision and does not rule it out.
+- **Checked:** the Play as button steps through the three runners; play and cast screenshots looked at;
+  29 of 29 rule tests, 34 of 34 browser checks, 21 of 21 lock checks, build check, doctor, red-team scan.
+- **Close:** POLICY + ADOPT. The user may rename her; a new name needs the same search first.
 
 ## Open PENDING queue
 

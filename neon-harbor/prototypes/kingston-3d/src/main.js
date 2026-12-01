@@ -54,6 +54,8 @@
   const SECOND = 7, TAVIAN = sim.CAST[SECOND];   // the second runner's place in the cast list
   const heroes = [[player0(sim.CAST[0]), player0(Object.assign({}, sim.CAST[0], { id: "imani-green", look: "imani", shirt: "#2f8f5a" }))],
                   [player0(TAVIAN), player0(Object.assign({}, TAVIAN, { id: "tavian-leopard", look: "tavian", shirt: "#c9965a", pattern: "#3a2416", print: "leopard" }))]];
+  const THIRD = 8, KADEEN = sim.CAST[THIRD];   // the third runner; her second outfit is a plain pink shirt
+  heroes.push([player0(KADEEN), player0(Object.assign({}, KADEEN, { id: "kadeen-pink", look: "kadeen", shirt: "#e58fb0", pattern: null, print: null }))]);
   let hero = 0, outfits = heroes[0]; heroes.forEach((h) => h.forEach((p) => { p.group.visible = false; })); outfits[0].group.visible = true;
   function player0(cast) { const p = NH.people.make(cast); p.group.scale.setScalar(NH.HERO); walkers.push(p.group); ghost(p.group, "person", "you"); scene.add(p.group); return p; }
   let player = outfits[0];
@@ -351,7 +353,7 @@
       <p>Doors open at 7:00 PM. Carry <b>5 speaker crates</b> from Keelwright Boatworks to Zinc Roof Soundhall.</p>
       <ul><li>Patrols only care while you are <b>carrying</b>.</li><li>Put the crate down to walk past clean, then come back for it.</li><li>Buildings block their view.</li></ul>
       <p class="sub">Phone: drag anywhere to move, tap Drop, tap View for another camera angle. Keyboard: arrows or WASD, Space to drop or pick up, P pause, M sound, C camera angle, G glasses view.</p>
-      <div class="row">${btn("go", "Start")}${btn("who", "Play as: " + sim.CAST[hero ? SECOND : 0].name.split(" ")[0], true)}${btn("cast", "Cast", true)}</div>${saved}`;
+      <div class="row">${btn("go", "Start")}${btn("who", "Play as: " + sim.CAST[[0, SECOND, THIRD][hero]].name.split(" ")[0], true)}${btn("cast", "Cast", true)}</div>${saved}`;
     else if (scn === "figures") { box.innerHTML = ""; say("Tap or press any key to go back"); return; }
     else if (scn === "pause") box.innerHTML = `<h1>Paused</h1><div class="row">${btn("go", "Resume")}${btn("again", "Restart", true)}</div>
       <p class="sub">Codes: tap six directions (or use the arrow keys). Try Up Up Down Left Right Down.</p>
@@ -366,7 +368,7 @@
     if (go) go.onclick = () => { if (scn === "title") restart(); scn = "play"; sound(); showCard(); say(S.t ? "" : "Walk into the crate pile to pick one up."); };
     if (again) again.onclick = () => { restart(); scn = "play"; sound(); showCard(); say("Walk into the crate pile to pick one up."); };
     if (cast) cast.onclick = () => { scn = "figures"; showCard(); };
-    const who = $("who"); if (who) who.onclick = () => { choose(1 - hero); showCard(); };
+    const who = $("who"); if (who) who.onclick = () => { choose((hero + 1) % heroes.length); showCard(); };
     if (NH.save) NH.save.bind(box, () => showCard(true));
     if (!keepFocus) (go || again).focus();
   }
@@ -411,7 +413,7 @@
     // added with the rules and senses of NH-87 to NH-109. start() does not start audio: call sound() before reading hums or circling.
     cam,                                                    // the camera rig; cam.shake is the jolt
     buzzes,                                                 // the last eight vibration patterns asked for, oldest first (kept even where the device has no vibration; none while muted)
-    choose(i) { choose(i); }, get hero() { return hero; },  // pick runner 0 or 1; which one is picked
+    choose(i) { choose(i); }, get hero() { return hero; },  // pick runner 0, 1 or 2; which one is picked
     get cones() { return patrolViews.map((v) => +v.cone.mesh.scale.x.toFixed(3)); },   // how far each drawn vision cone reaches, as a multiple of seeRange
     get feet() { return feet ? feet.count : 0; },
     get glasses() { return glasses; }, setGlasses(on) { setGlasses(on); },

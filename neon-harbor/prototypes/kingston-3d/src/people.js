@@ -8,7 +8,7 @@
              (0.55, 1.05, 0) in the group's space and rides on the chest bone, so the crate moves with the hands that hold it
      st    = { moving: bool, carrying: bool, walk: number (phase that grows as the person walks) }
    Extra fields on the returned object (optional, nothing depends on them): mesh (the THREE.SkinnedMesh), hair (the cast's hair id).
-   cast.hair must be one of: locs-updo, locs-freeform, locs-wrap, waves, afro, canerows, cap. An unknown id throws:
+   cast.hair must be one of: locs-updo, locs-freeform, locs-wrap, waves, afro, canerows, ponytail, cap. An unknown id throws:
    a hairstyle is part of who a person is (ADR 0051), so there is no generic shape to fall back to.
 
    How it is drawn: one THREE.SkinnedMesh per person with three material groups, so three draw calls each:
@@ -220,7 +220,7 @@
     }
   }
 
-  /* ---------------- the seven hairstyles: each one its own geometry ---------------- */
+  /* ---------------- the eight hairstyles: each one its own geometry ---------------- */
   /* One loc: a tube along a smooth path, thicker in the middle, with one swollen stretch (locs are not even), its free end hung from the SWAY bone */
   const loc = (B, pts, r0, uneven, m) => { const p = spline(pts, m || 4), n = p.length - 1;
     tube(B, HAIR, p, p.map((_, i) => r0 * (0.85 + 0.9 * (i / n) * (1 - i / n) - 0.1 * i / n) * (i === uneven ? 1.22 : 1)), 5, { c: HAIRC, bs: p.map((_, i) => [HEAD, SWAY, min(1, max(0, (i / n - 0.3) / 0.5))]) }); };
@@ -260,6 +260,12 @@
       const K0 = [0.132, 1.79, 0.05];   // the knot, tied at the front, and its two ends
       loft(B, CLOTH, [hr(K0[1] - 0.02, 0.024, 0.03, K0[0], K0[2]), hr(K0[1] + 0.004, 0.032, 0.04, K0[0], K0[2]), hr(K0[1] + 0.026, 0.02, 0.026, K0[0], K0[2])], 6, { c: WRAP_B, b: [HEAD], start: [K0[0], K0[1] - 0.03, K0[2]], end: [K0[0], K0[1] + 0.034, K0[2]] });
       for (const sd of [-1, 1]) tube(B, CLOTH, [[K0[0], K0[1], K0[2] + sd * 0.02], [K0[0] + 0.03, K0[1] - 0.02 + sd * 0.02, K0[2] + sd * 0.06], [K0[0] + 0.026, K0[1] - 0.07 + sd * 0.02, K0[2] + sd * 0.085]], [0.02, 0.024, 0.016], 4, { c: sd < 0 ? WRAP_A : WRAP_B, b: [HEAD], flat: 0.4 });
+    },
+    /* a sleek high ponytail: hair drawn tight over the head, gathered at the crown and falling down the back; its end sways */
+    ponytail(B) {
+      shell(B, HAIR, 3, 16, -0.42, () => [1.022, HAIRC]);
+      const p = spline([[-0.085, 1.81, 0], [-0.165, 1.8, 0], [-0.215, 1.69, 0], [-0.215, 1.5, 0], [-0.2, 1.3, 0], [-0.185, 1.16, 0]], 4), n = p.length - 1;
+      tube(B, HAIR, p, p.map((_, i) => 0.042 - 0.02 * (i / n) + (i === 1 ? 0.006 : 0)), 6, { c: HAIRC, bs: p.map((_, i) => [HEAD, SWAY, min(1, max(0, (i / n - 0.25) / 0.5))]) });
     },
     /* 360 waves: cut close, ripples in rings out from the crown, a squared-off hairline */
     waves(B) { shell(B, HAIR, 4, 18, -0.42, (k) => [1.024 + (k % 2 ? 0.03 : 0), k % 2 ? WAVE : HAIRC], true); },

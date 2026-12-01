@@ -221,6 +221,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     { id: "ped-canerows", name: "Passer-by", hair: "canerows", skin: "#54311c", shirt: "#e07a9a", note: "canerows" },
     { id: "patrol", name: "Foot patrol",            hair: "cap",           skin: "#7a4a2b", shirt: "#2c3f66", note: "sees you carrying" },
     { id: "tavian", name: "Tavian 'Leaf' Wedderburn", hair: "waves",         skin: "#4f2e1b", shirt: "#16161a", pattern: "#f1eee6", print: "floral", beard: true, note: "you, if you choose: printed shirts" },
+    { id: "kadeen", name: "Kadeen 'Sorrel' Brissett", hair: "ponytail",      skin: "#9a6238", shirt: "#c9965a", pattern: "#3a2416", print: "leopard", note: "you, if you choose: a leopard-print set" },
   ];
   const NPCS = [ // people who stand in one place
     { cast: 1, x: 1100, y: 250, ang: Math.PI },   // Omari at the rig
@@ -1049,7 +1050,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
              (0.55, 1.05, 0) in the group's space and rides on the chest bone, so the crate moves with the hands that hold it
      st    = { moving: bool, carrying: bool, walk: number (phase that grows as the person walks) }
    Extra fields on the returned object (optional, nothing depends on them): mesh (the THREE.SkinnedMesh), hair (the cast's hair id).
-   cast.hair must be one of: locs-updo, locs-freeform, locs-wrap, waves, afro, canerows, cap. An unknown id throws:
+   cast.hair must be one of: locs-updo, locs-freeform, locs-wrap, waves, afro, canerows, ponytail, cap. An unknown id throws:
    a hairstyle is part of who a person is (ADR 0051), so there is no generic shape to fall back to.
 
    How it is drawn: one THREE.SkinnedMesh per person with three material groups, so three draw calls each:
@@ -1261,7 +1262,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     }
   }
 
-  /* ---------------- the seven hairstyles: each one its own geometry ---------------- */
+  /* ---------------- the eight hairstyles: each one its own geometry ---------------- */
   /* One loc: a tube along a smooth path, thicker in the middle, with one swollen stretch (locs are not even), its free end hung from the SWAY bone */
   const loc = (B, pts, r0, uneven, m) => { const p = spline(pts, m || 4), n = p.length - 1;
     tube(B, HAIR, p, p.map((_, i) => r0 * (0.85 + 0.9 * (i / n) * (1 - i / n) - 0.1 * i / n) * (i === uneven ? 1.22 : 1)), 5, { c: HAIRC, bs: p.map((_, i) => [HEAD, SWAY, min(1, max(0, (i / n - 0.3) / 0.5))]) }); };
@@ -1301,6 +1302,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const K0 = [0.132, 1.79, 0.05];   // the knot, tied at the front, and its two ends
       loft(B, CLOTH, [hr(K0[1] - 0.02, 0.024, 0.03, K0[0], K0[2]), hr(K0[1] + 0.004, 0.032, 0.04, K0[0], K0[2]), hr(K0[1] + 0.026, 0.02, 0.026, K0[0], K0[2])], 6, { c: WRAP_B, b: [HEAD], start: [K0[0], K0[1] - 0.03, K0[2]], end: [K0[0], K0[1] + 0.034, K0[2]] });
       for (const sd of [-1, 1]) tube(B, CLOTH, [[K0[0], K0[1], K0[2] + sd * 0.02], [K0[0] + 0.03, K0[1] - 0.02 + sd * 0.02, K0[2] + sd * 0.06], [K0[0] + 0.026, K0[1] - 0.07 + sd * 0.02, K0[2] + sd * 0.085]], [0.02, 0.024, 0.016], 4, { c: sd < 0 ? WRAP_A : WRAP_B, b: [HEAD], flat: 0.4 });
+    },
+    /* a sleek high ponytail: hair drawn tight over the head, gathered at the crown and falling down the back; its end sways */
+    ponytail(B) {
+      shell(B, HAIR, 3, 16, -0.42, () => [1.022, HAIRC]);
+      const p = spline([[-0.085, 1.81, 0], [-0.165, 1.8, 0], [-0.215, 1.69, 0], [-0.215, 1.5, 0], [-0.2, 1.3, 0], [-0.185, 1.16, 0]], 4), n = p.length - 1;
+      tube(B, HAIR, p, p.map((_, i) => 0.042 - 0.02 * (i / n) + (i === 1 ? 0.006 : 0)), 6, { c: HAIRC, bs: p.map((_, i) => [HEAD, SWAY, min(1, max(0, (i / n - 0.25) / 0.5))]) });
     },
     /* 360 waves: cut close, ripples in rings out from the crown, a squared-off hairline */
     waves(B) { shell(B, HAIR, 4, 18, -0.42, (k) => [1.024 + (k % 2 ? 0.03 : 0), k % 2 ? WAVE : HAIRC], true); },
@@ -2396,6 +2403,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   const SECOND = 7, TAVIAN = sim.CAST[SECOND];   // the second runner's place in the cast list
   const heroes = [[player0(sim.CAST[0]), player0(Object.assign({}, sim.CAST[0], { id: "imani-green", look: "imani", shirt: "#2f8f5a" }))],
                   [player0(TAVIAN), player0(Object.assign({}, TAVIAN, { id: "tavian-leopard", look: "tavian", shirt: "#c9965a", pattern: "#3a2416", print: "leopard" }))]];
+  const THIRD = 8, KADEEN = sim.CAST[THIRD];   // the third runner; her second outfit is a plain pink shirt
+  heroes.push([player0(KADEEN), player0(Object.assign({}, KADEEN, { id: "kadeen-pink", look: "kadeen", shirt: "#e58fb0", pattern: null, print: null }))]);
   let hero = 0, outfits = heroes[0]; heroes.forEach((h) => h.forEach((p) => { p.group.visible = false; })); outfits[0].group.visible = true;
   function player0(cast) { const p = NH.people.make(cast); p.group.scale.setScalar(NH.HERO); walkers.push(p.group); ghost(p.group, "person", "you"); scene.add(p.group); return p; }
   let player = outfits[0];
@@ -2693,7 +2702,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       <p>Doors open at 7:00 PM. Carry <b>5 speaker crates</b> from Keelwright Boatworks to Zinc Roof Soundhall.</p>
       <ul><li>Patrols only care while you are <b>carrying</b>.</li><li>Put the crate down to walk past clean, then come back for it.</li><li>Buildings block their view.</li></ul>
       <p class="sub">Phone: drag anywhere to move, tap Drop, tap View for another camera angle. Keyboard: arrows or WASD, Space to drop or pick up, P pause, M sound, C camera angle, G glasses view.</p>
-      <div class="row">${btn("go", "Start")}${btn("who", "Play as: " + sim.CAST[hero ? SECOND : 0].name.split(" ")[0], true)}${btn("cast", "Cast", true)}</div>${saved}`;
+      <div class="row">${btn("go", "Start")}${btn("who", "Play as: " + sim.CAST[[0, SECOND, THIRD][hero]].name.split(" ")[0], true)}${btn("cast", "Cast", true)}</div>${saved}`;
     else if (scn === "figures") { box.innerHTML = ""; say("Tap or press any key to go back"); return; }
     else if (scn === "pause") box.innerHTML = `<h1>Paused</h1><div class="row">${btn("go", "Resume")}${btn("again", "Restart", true)}</div>
       <p class="sub">Codes: tap six directions (or use the arrow keys). Try Up Up Down Left Right Down.</p>
@@ -2708,7 +2717,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     if (go) go.onclick = () => { if (scn === "title") restart(); scn = "play"; sound(); showCard(); say(S.t ? "" : "Walk into the crate pile to pick one up."); };
     if (again) again.onclick = () => { restart(); scn = "play"; sound(); showCard(); say("Walk into the crate pile to pick one up."); };
     if (cast) cast.onclick = () => { scn = "figures"; showCard(); };
-    const who = $("who"); if (who) who.onclick = () => { choose(1 - hero); showCard(); };
+    const who = $("who"); if (who) who.onclick = () => { choose((hero + 1) % heroes.length); showCard(); };
     if (NH.save) NH.save.bind(box, () => showCard(true));
     if (!keepFocus) (go || again).focus();
   }
@@ -2753,7 +2762,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // added with the rules and senses of NH-87 to NH-109. start() does not start audio: call sound() before reading hums or circling.
     cam,                                                    // the camera rig; cam.shake is the jolt
     buzzes,                                                 // the last eight vibration patterns asked for, oldest first (kept even where the device has no vibration; none while muted)
-    choose(i) { choose(i); }, get hero() { return hero; },  // pick runner 0 or 1; which one is picked
+    choose(i) { choose(i); }, get hero() { return hero; },  // pick runner 0, 1 or 2; which one is picked
     get cones() { return patrolViews.map((v) => +v.cone.mesh.scale.x.toFixed(3)); },   // how far each drawn vision cone reaches, as a multiple of seeRange
     get feet() { return feet ? feet.count : 0; },
     get glasses() { return glasses; }, setGlasses(on) { setGlasses(on); },

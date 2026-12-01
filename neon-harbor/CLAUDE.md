@@ -129,8 +129,8 @@ what was checked and how. Since ledger row 86 it has gained:
 - **Rules** (`src/sim.js`, 29 rule tests): a grace period before heat climbs, three heat
   tiers, hunting at normal speed, a disguise rule with clotheslines, three hidden dub
   plates and an unseen-run note.
-- **A second runner**, Tavian 'Leaf' Wedderburn (fictional; the name check is in row 93),
-  chosen on the title card before the first Start.
+- **Two more runners**, Tavian 'Leaf' Wedderburn and Kadeen 'Sorrel' Brissett (both fictional;
+  name checks in rows 93 and 107), chosen on the title card before the first Start.
 - **Senses:** phone vibration, a camera jolt when seen, patrol hums and a circling riddim
   placed for headphones.
 - **Look:** calmer night colours, deeper day shadows, coconut carts, pickups, murals, shop

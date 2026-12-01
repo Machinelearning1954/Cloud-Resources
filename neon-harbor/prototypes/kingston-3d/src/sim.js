@@ -73,6 +73,7 @@
     { id: "ped-canerows", name: "Passer-by", hair: "canerows", skin: "#54311c", shirt: "#e07a9a", note: "canerows" },
     { id: "patrol", name: "Foot patrol",            hair: "cap",           skin: "#7a4a2b", shirt: "#2c3f66", note: "sees you carrying" },
     { id: "tavian", name: "Tavian 'Leaf' Wedderburn", hair: "waves",         skin: "#4f2e1b", shirt: "#16161a", pattern: "#f1eee6", print: "floral", beard: true, note: "you, if you choose: printed shirts" },
+    { id: "kadeen", name: "Kadeen 'Sorrel' Brissett", hair: "ponytail",      skin: "#9a6238", shirt: "#c9965a", pattern: "#3a2416", print: "leopard", note: "you, if you choose: a leopard-print set" },
   ];
   const NPCS = [ // people who stand in one place
     { cast: 1, x: 1100, y: 250, ang: Math.PI },   // Omari at the rig
