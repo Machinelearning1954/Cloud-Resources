@@ -56,6 +56,25 @@ def read_settings(body: dict) -> tuple[str, str, list[str]]:
     return scene, look, directions
 
 
+def read_clip(item) -> tuple[str | None, dict]:
+    """One entry of a movie's clip list: a take id, or {id, hold, start, length} with timing for that clip.
+
+    hold is how long a still stays up; start and length trim a video. Raises ValueError on bad numbers.
+    """
+    if isinstance(item, str):
+        return item, {}
+    if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+        return None, {}
+    timing = {}
+    if item.get("hold") not in (None, ""):
+        timing["hold"] = max(1.0, min(15.0, float(item["hold"])))
+    if item.get("start") not in (None, ""):
+        timing["start"] = max(0.0, float(item["start"]))
+    if item.get("length") not in (None, ""):
+        timing["length"] = max(0.5, min(600.0, float(item["length"])))
+    return item["id"], timing
+
+
 def model_prompt(job: dict) -> str:
     """The text a model is given: the scene as written, then whatever is in the context box."""
     context = job.get("context")
@@ -400,8 +419,10 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
         try:
             volume = max(0.0, min(1.0, float(body.get("music_volume", 0.35))))
             still = max(1.0, min(15.0, float(body.get("still_seconds", 3))))
+            specs = [read_clip(item) for item in clip_ids]
         except (TypeError, ValueError):
-            return jsonify(error="music_volume and still_seconds must be numbers."), 400
+            return jsonify(error="Volume, hold, start and length must be numbers."), 400
+        clip_ids = [spec[0] for spec in specs]
 
         with lock:
             def done(job_id, medias):
@@ -425,7 +446,10 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
                 "id": uuid.uuid4().hex, "model": "movie", "model_name": "Movie cut", "kind": "movie",
                 "prompt": title or f"Movie: {len(clips)} take{'s' if len(clips) != 1 else ''}",
                 "aspect": "", "width": clips[0]["width"], "height": clips[0]["height"],
-                "clips": [{"id": c["id"], "file": c["file"], "media": c["media"]} for c in clips],
+                "clips": [{"id": c["id"], "file": c["file"], "media": c["media"], **timing}
+                          for c, (_, timing) in zip(clips, specs)],
+                "title": title, "title_card": bool(body.get("title_card")) and bool(title),
+                "credits": str(body.get("credits") or "").strip()[:300],
                 "voice_file": tracks["voice"]["file"] if "voice" in tracks else None,
                 "music_file": tracks["music"]["file"] if "music" in tracks else None,
                 "music_volume": volume, "still_seconds": still,

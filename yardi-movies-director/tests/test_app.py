@@ -288,7 +288,8 @@ def test_battle_is_blind_until_voted(client):
     data = res.get_json()
     a, b = data["jobs"]
     assert a["masked"] and a["model"] is None and "models" not in data["battle"]
-    assert a["seed"] == b["seed"] == 5 and a["seconds"] == b["seconds"] <= 5      # same seed, shared length limit
+    # Same seed and the same length: 9 s asked, capped by the shorter of the two models' limits (5 s or 10 s).
+    assert a["seed"] == b["seed"] == 5 and a["seconds"] == b["seconds"] and a["seconds"] in (5.0, 9.0)
     assert client.post(f"/api/battles/{data['battle']['id']}/vote", json={"winner": "a"}).status_code in (200, 409)
 
     battle = start_battle(client)
@@ -440,6 +441,19 @@ def test_undo_expires_and_the_file_is_removed(client, tmp_path, monkeypatch):
     time.sleep(0.05)
     assert client.post(f"/api/jobs/{job['id']}/restore").status_code == 404
     assert os.listdir(os.path.join(tmp_path, ".trash")) == []
+
+
+def test_movie_cards_and_clip_timing(client, ffmpeg):
+    still = client.post("/api/generate", json={"model": "z-image-turbo", "prompt": "a kite"}).get_json()["jobs"][0]
+    wait(client, still["id"])
+    body = {"clips": [{"id": still["id"], "hold": 2}], "title": "Harbour", "title_card": True, "credits": "Made at home"}
+    film = wait(client, client.post("/api/movie", json=body).get_json()["id"], timeout=90)
+    assert film["status"] == "done", film
+    assert abs(film["seconds"] - 8) < 0.4          # 3 s title card + 2 s still + 3 s credits
+    trimmed = client.post("/api/movie", json={"clips": [{"id": film["id"], "start": 1, "length": 2}]}).get_json()
+    short = wait(client, trimmed["id"], timeout=90)
+    assert short["status"] == "done" and abs(short["seconds"] - 2) < 0.4
+    assert client.post("/api/movie", json={"clips": [{"id": still["id"], "hold": "long"}]}).status_code == 400
 
 
 def test_elo_leaderboard():

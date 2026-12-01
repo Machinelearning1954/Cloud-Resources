@@ -63,6 +63,26 @@ def _animation_frames(path: str, folder: str) -> float:
     return 1000.0 / duration
 
 
+CARD_SECONDS = 3.0
+
+
+def _card(path: str, width: int, height: int, text: str, small: bool = False) -> None:
+    """A plain title or credits card: light text centred on black, wrapped to fit the frame."""
+    import textwrap
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    img = Image.new("RGB", (width, height), (10, 9, 8))
+    draw = ImageDraw.Draw(img)
+    size = max(14, height // (16 if small else 9))
+    font = ImageFont.load_default(size=size)
+    per_line = max(8, int(width * 0.86 / (size * 0.55)))
+    lines = [part for raw in text.splitlines() for part in (textwrap.wrap(raw, per_line) or [""])][:10]
+    draw.multiline_text((width / 2, height / 2), "\n".join(lines), font=font, fill=(241, 234, 223),
+                        anchor="mm", align="center", spacing=size // 3)
+    img.save(path)
+
+
 def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float], None]) -> dict:
     width, height = frame_size(job["width"], job["height"])
     fit = (
@@ -70,10 +90,17 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
         f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={FPS}"
     )
     silence = ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
-    clips = job["clips"]
-    steps = len(clips) + 2
+    clips = list(job["clips"])
 
     with tempfile.TemporaryDirectory(dir=out_dir, prefix=".cut-") as work:
+        # Title and credits are drawn here and joined like any other still.
+        if job.get("title_card") and job.get("title"):
+            _card(os.path.join(work, "title.png"), width, height, job["title"])
+            clips.insert(0, {"file": os.path.join(work, "title.png"), "media": "image", "hold": CARD_SECONDS})
+        if job.get("credits"):
+            _card(os.path.join(work, "credits.png"), width, height, job["credits"], small=True)
+            clips.append({"file": os.path.join(work, "credits.png"), "media": "image", "hold": CARD_SECONDS})
+        steps = len(clips) + 2
         segments = []
         for i, clip in enumerate(clips):
             source = os.path.join(out_dir, clip["file"])
@@ -81,7 +108,7 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
                 raise RuntimeError("A take in this movie was deleted before the cut finished.")
             segment = os.path.join(work, f"seg{i:03d}.mp4")
             if clip["media"] == "image":
-                picture = ["-loop", "1", "-t", str(job["still_seconds"]), "-i", source]
+                picture = ["-loop", "1", "-t", str(clip.get("hold") or job["still_seconds"]), "-i", source]
                 _run(ff, [*picture, *silence, "-vf", fit, "-shortest", *VIDEO, *AUDIO, segment])
             elif clip["media"] == "animation":
                 frames = os.path.join(work, f"frames{i:03d}")
@@ -89,10 +116,14 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
                 rate = _animation_frames(source, frames)
                 picture = ["-framerate", f"{rate:.3f}", "-i", os.path.join(frames, "f%05d.png")]
                 _run(ff, [*picture, *silence, "-vf", fit, "-shortest", *VIDEO, *AUDIO, segment])
-            elif probe(ff, source)[1]:
-                _run(ff, ["-i", source, "-vf", fit, *VIDEO, *AUDIO, segment])
             else:
-                _run(ff, ["-i", source, *silence, "-vf", fit, "-shortest", *VIDEO, *AUDIO, segment])
+                # Trim: start is a seek on the input, length caps what is written.
+                seek = ["-ss", f"{clip['start']:.3f}"] if clip.get("start") else []
+                keep = ["-t", f"{clip['length']:.3f}"] if clip.get("length") else []
+                if probe(ff, source)[1]:
+                    _run(ff, [*seek, "-i", source, *keep, "-vf", fit, *VIDEO, *AUDIO, segment])
+                else:
+                    _run(ff, [*seek, "-i", source, *silence, *keep, "-vf", fit, "-shortest", *VIDEO, *AUDIO, segment])
             segments.append(segment)
             progress((i + 1) / steps)
 

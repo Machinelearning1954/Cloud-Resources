@@ -283,3 +283,9 @@ dialog#viewer form { margin-top: 8px; text-align: right; }
   background: var(--panel); border: 1px solid var(--accent); border-radius: var(--radius);
   padding: 10px 14px; font-size: 13.5px; box-shadow: 0 8px 24px rgb(0 0 0 / .35);
 }
+
+/* Movie cut: per-clip timing, title card and credits */
+.check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); cursor: pointer; }
+.check input { width: auto; accent-color: var(--accent); }
+.clip-field { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted); }
+.clip-time { width: 54px; padding: 2px 4px; font-size: 12px; }

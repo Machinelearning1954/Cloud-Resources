@@ -157,6 +157,7 @@ function takeNumbers() {
 
 function renderCut() {
   const cut = state.cut;
+  cut.timing ||= {};      // take id -> {hold, start, length}, as typed
   cut.clips = cut.clips.filter(isDone);
   if (cut.voice && !isDone(cut.voice)) cut.voice = null;
   if (cut.music && !isDone(cut.music)) cut.music = null;
@@ -179,11 +180,26 @@ function renderCut() {
       [cut.clips[i - 1], cut.clips[i]] = [cut.clips[i], cut.clips[i - 1]];
       renderCut();
     } }));
+    if (i < cut.clips.length - 1) controls.append(el("button", { type: "button", className: "link", textContent: "Later", onclick: () => {
+      [cut.clips[i + 1], cut.clips[i]] = [cut.clips[i], cut.clips[i + 1]];
+      renderCut();
+    } }));
     controls.append(el("button", { type: "button", className: "link", textContent: "Remove", onclick: () => {
       cut.clips.splice(i, 1);
       renderCut();
     } }));
-    return el("li", {}, thumb, `Take ${numbers.get(id)}`, controls);
+    // Timing: a still can be held longer or shorter; a video can be trimmed. Blank keeps the default.
+    const timing = cut.timing[id] || (cut.timing[id] = {});
+    const field = (key, label, hint) => {
+      const input = el("input", { type: "number", min: "0", step: "0.5", value: timing[key] ?? "", placeholder: hint, className: "clip-time" });
+      input.setAttribute("aria-label", `${label} seconds for take ${numbers.get(id)}`);
+      input.oninput = () => { timing[key] = input.value; };
+      return el("label", { className: "clip-field" }, label, input);
+    };
+    const times = el("div", { className: "ctl" });
+    if (job.media === "image") times.append(field("hold", "Hold", "3"));
+    if (job.media === "video") times.append(field("start", "From", "0"), field("length", "For", "all"));
+    return el("li", {}, thumb, `Take ${numbers.get(id)}`, controls, times);
   }));
 
   const tracks = [];
@@ -212,12 +228,14 @@ $("cutGo").onclick = async () => {
   $("cutGo").disabled = true;
   try {
     const job = await postJson("/api/movie", {
-      clips: cut.clips, voice: cut.voice, music: cut.music,
+      clips: cut.clips.map((id) => ({ id, ...cut.timing[id] })), voice: cut.voice, music: cut.music,
       music_volume: cut.volume, title: $("cutTitle").value,
+      title_card: $("cutTitleCard").checked, credits: $("cutCredits").value,
     });
     state.jobs.set(job.id, job);
-    state.cut = { clips: [], voice: null, music: null, volume: cut.volume };
+    state.cut = { clips: [], voice: null, music: null, volume: cut.volume, timing: {} };
     $("cutTitle").value = "";
+    $("cutCredits").value = "";
     renderCut();
     renderTakes();
   } catch (e) {
@@ -558,7 +576,11 @@ function reuseTake(job) {
       clips: (job.clips || []).map((c) => c.id).filter(isDone),
       voice: idOf(job.voice_file), music: idOf(job.music_file),
       volume: job.music_volume ?? state.cut.volume,
+      timing: Object.fromEntries((job.clips || []).map((c) => [c.id, { hold: c.hold, start: c.start, length: c.length }])),
     };
+    $("cutTitle").value = job.title || "";
+    $("cutTitleCard").checked = Boolean(job.title_card);
+    $("cutCredits").value = job.credits || "";
     renderCut();
     $("cut").scrollIntoView({ behavior: "smooth", block: "nearest" });
     return;

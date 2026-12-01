@@ -20,6 +20,9 @@ your electricity.
 - **Movies**: press "Add to movie" on stills and clips, choose a voiceover and
   a soundtrack, set the music volume and press "Cut movie". You get one MP4
   with the takes in order and the sound mixed in. Stills hold for 3 seconds.
+  Each clip can be moved earlier or later. A still can be held 1 to 15 seconds, and
+  a video can be trimmed with a start and a length. Tick "Open with a title card"
+  to put the title on screen first, and add end credits to close the film.
 - **Animate a picture**: press "Animate" on any image take, or upload your own
   picture, and Wan 2.2, LTX-2 or LTX-Video uses it as the first frame of the clip.
 - **Arena battles**: tick "Arena battle" in Video or Image mode and two of your
