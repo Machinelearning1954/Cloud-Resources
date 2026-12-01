@@ -53,6 +53,20 @@
   #drop:disabled { opacity: .35; border-color: var(--line); }
   #view { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 84px); z-index: 4; min-width: 92px; min-height: 44px; border-radius: 22px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font: 600 14px var(--body, system-ui); }
   #view[hidden] { display: none; }
+  #specs { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(max(20px, env(safe-area-inset-bottom, 0px)) + 136px); z-index: 4; min-width: 92px; min-height: 44px; border-radius: 22px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font: 600 14px var(--body, system-ui); }
+  #specs[hidden] { display: none; }
+  /* glasses view: the same HUD, shown as see-through panels that seem to hang in front of the street */
+  #lens { position: absolute; inset: 0; pointer-events: none; z-index: 2; display: none; border-radius: 34px;
+          box-shadow: inset 0 0 0 2px rgba(150, 225, 255, .28), inset 0 0 90px 26px rgba(4, 18, 30, .5); background: linear-gradient(180deg, rgba(120, 210, 255, .07), transparent 30%); }
+  body.glasses #lens { display: block; }
+  body.glasses #hud { top: 62px; padding: 0 16px; justify-content: space-between; perspective: 520px; background: none; border: 0; }
+  body.glasses #hud .chip, body.glasses #heatwrap { background: rgba(120, 210, 255, .13); border: 1px solid rgba(160, 232, 255, .6); color: #eafaff;
+          -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); box-shadow: 0 0 18px rgba(110, 205, 255, .28); border-radius: 10px; }
+  body.glasses #hud .chip:nth-of-type(1) { transform: rotateY(22deg) translateZ(6px); transform-origin: left center; }
+  body.glasses #hud .chip:nth-of-type(2) { transform: rotateY(-22deg) translateZ(6px); transform-origin: right center; order: 5; }
+  body.glasses #heatlabel { display: none; }
+  body.glasses #heatwrap { transform: rotateX(18deg); min-width: 96px; }
+  body.glasses #toast { background: rgba(120, 210, 255, .14); border: 1px solid rgba(160, 232, 255, .6); color: #eafaff; -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); top: 118px; }
   #toast { position: absolute; left: 50%; transform: translateX(-50%); top: 54px; max-width: min(92%, 520px);
            background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px;
            font-size: 14px; text-align: center; z-index: 5; }
@@ -114,6 +128,8 @@
   <div id="toast" hidden></div>
   <button id="drop" type="button" hidden disabled>Drop</button>
   <button id="view" type="button" hidden>View</button>
+  <button id="specs" type="button" hidden aria-pressed="false">Glasses</button>
+  <div id="lens" aria-hidden="true"></div>
   <div id="card"><div class="box" id="box"></div></div>
   <div id="fail" hidden><div class="box"><h1>3D view could not start</h1><p id="failmsg"></p>
     <p>The flat version of this game needs no 3D support. It has the carrying rule, without the rules added here since.</p></div></div>

@@ -1218,8 +1218,13 @@ binding.)
   product is depicted or advertised.
 - **REFERENCE, one plain idea:** floating panels that the player's character sees through a pair of
   glasses, for example the map, the heat level and the crate count hanging in the street. It would be an
-  original head-up display style for the prototype, drawn by the game itself. Not built; the user decides.
-- **Close:** POLICY + REFERENCE. Nothing adopted.
+  original head-up display style for the prototype, drawn by the game itself.
+- **ADOPT (same day, after "Or make something like it"):** a glasses view in the Neon Harbor prototype. G or
+  the Glasses button turns the clock, heat bar and crate count into tilted see-through panels inside a lens
+  frame; the choice is remembered in the browser. It is styling only: the rules and the 3D scene are
+  untouched. Checked: toggles on and off by key and by button with no page errors, a screenshot looked at,
+  29 of 29 rule tests, 34 of 34 browser checks, 21 of 21 lock checks. Not checked on a phone.
+- **Close:** POLICY + REFERENCE + ADOPT. Nothing from the product page is used.
 
 ## Open PENDING queue
 
