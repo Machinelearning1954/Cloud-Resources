@@ -1208,6 +1208,19 @@ binding.)
   its length and look are unverified. The camera move is a slow push-in, not a flight through the streets.
 - **Close:** ADOPT + POLICY.
 
+## Row 106 — User directive: a smart-glasses product page, "Integrate this in"
+
+- **Class:** POLICY + REFERENCE (one plain idea, not built)
+- **Received (2026-12-01, verbatim):** "Integrate this in", with a screenshot of a technology company's
+  product page: a person in a cafe wearing display glasses, with floating app windows around them and a
+  "Notify me" button.
+- **POLICY.** The company's name, logo, product and page design do not enter the game (wall 1). No real
+  product is depicted or advertised.
+- **REFERENCE, one plain idea:** floating panels that the player's character sees through a pair of
+  glasses, for example the map, the heat level and the crate count hanging in the street. It would be an
+  original head-up display style for the prototype, drawn by the game itself. Not built; the user decides.
+- **Close:** POLICY + REFERENCE. Nothing adopted.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
