@@ -80,6 +80,12 @@
         <label class="field"><span>Tempo</span><input id="beatBpm" type="number" min="60" max="180" step="1"></label>
         <label class="field"><span>Bars</span><select id="beatBars"></select></label>
       </div>
+      <details id="beatEdit">
+        <summary>Edit the pattern</summary>
+        <p class="hint">Sixteen steps make one bar. Press a square to turn that sound on or off at that step.</p>
+        <div class="grid-scroll"><div class="beat-grid" id="beatGrid" role="group" aria-label="Beat pattern"></div></div>
+        <button type="button" class="link" id="beatReset">Back to the style's own pattern</button>
+      </details>
       <button type="button" class="action small" id="beatGo">Make beat</button>
     </fieldset>
 

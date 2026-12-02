@@ -636,14 +636,44 @@ function setupBeatMaker() {
   fillSelect($("beatStyle"), styles.map((b) => [b.id, b.name]));
   fillSelect($("beatBars"), [2, 4, 8, 16].map((n) => [n, `${n} bars`]));
   $("beatBars").value = "4";
-  const useTempo = () => { $("beatBpm").value = styles.find((b) => b.id === $("beatStyle").value).bpm; };
-  $("beatStyle").onchange = useTempo;
-  useTempo();
+  const VOICE_NAMES = { open: "open hat" };
+  let rows = {};          // the pattern on the grid, one sixteen-character row per sound
+  let edited = false;     // only a pattern the person changed is sent; otherwise the style plays as written
+  const drawGrid = () => {
+    $("beatGrid").replaceChildren(...state.config.beat_voices.map((voice) => {
+      const name = VOICE_NAMES[voice] || voice;
+      const steps = [...rows[voice]].map((mark, i) => {
+        const step = el("button", { type: "button", className: "step" });
+        step.setAttribute("aria-pressed", String(mark !== "."));
+        step.setAttribute("aria-label", `${name}, step ${i + 1}`);
+        step.onclick = () => {
+          const on = rows[voice][i] === ".";
+          rows[voice] = rows[voice].slice(0, i) + (on ? "x" : ".") + rows[voice].slice(i + 1);
+          step.setAttribute("aria-pressed", String(on));
+          edited = true;
+        };
+        return step;
+      });
+      return el("div", { className: "beat-row" }, el("span", { textContent: name }), ...steps);
+    }));
+  };
+  const useStyle = () => {
+    const style = styles.find((b) => b.id === $("beatStyle").value);
+    $("beatBpm").value = style.bpm;
+    rows = { ...style.rows };
+    edited = false;
+    drawGrid();
+  };
+  $("beatStyle").onchange = useStyle;
+  $("beatReset").onclick = useStyle;
+  useStyle();
   $("beatGo").onclick = async () => {
     showError("");
     $("beatGo").disabled = true;
     try {
-      const beat = await postJson("/api/beat", { style: $("beatStyle").value, bpm: $("beatBpm").value, bars: $("beatBars").value });
+      const request = { style: $("beatStyle").value, bpm: $("beatBpm").value, bars: $("beatBars").value };
+      if (edited) request.pattern = rows;
+      const beat = await postJson("/api/beat", request);
       state.jobs.set(beat.id, beat);
       renderTakes();
     } catch (e) {

@@ -289,3 +289,12 @@ dialog#viewer form { margin-top: 8px; text-align: right; }
 .check input { width: auto; accent-color: var(--accent); }
 .clip-field { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted); }
 .clip-time { width: 54px; padding: 2px 4px; font-size: 12px; }
+
+/* Beat maker pattern grid: seven sounds by sixteen steps */
+.grid-scroll { overflow-x: auto; margin: 8px 0; }
+.beat-grid { display: grid; gap: 3px; min-width: 290px; }      /* all sixteen steps fit the form's width */
+.beat-row { display: grid; grid-template-columns: 52px repeat(16, minmax(0, 1fr)); gap: 2px; align-items: center; }
+.beat-row > span { font-size: 11.5px; color: var(--muted); text-transform: capitalize; }
+.step { height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--panel-2); cursor: pointer; }
+.step:nth-child(4n + 2) { border-color: var(--muted); }      /* the first step of each beat */
+.step[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }

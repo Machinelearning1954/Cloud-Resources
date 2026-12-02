@@ -187,10 +187,55 @@ def _bell(level: float, freq: float, seconds: float) -> list:
     return out
 
 
-def make_beat(path: str, style: str, bpm: float, bars: int, seed: int) -> float:
-    """Write a beat in one of BEAT_STYLES. Returns its length in seconds."""
-    _, _, swing, kick_row, snare_row, hat_row, bass_row, *extra = BEAT_STYLES[style]
-    melody_row = extra[0] if extra else "." * 16
+def _clap(level: float, rng: random.Random) -> list:
+    """Three quick bursts of noise and a short tail, the way several hands land slightly apart."""
+    out = [0.0] * int(0.18 * BEAT_RATE)
+    for start in (0.0, 0.011, 0.022):
+        first = int(start * BEAT_RATE)
+        for i in range(first, len(out)):
+            out[i] += level * 0.5 * math.exp(-(i - first) / BEAT_RATE * 45) * rng.uniform(-1, 1)
+    return out
+
+
+def _open_hat(level: float, rng: random.Random) -> list:
+    out, last = [], 0.0
+    for i in range(int(0.3 * BEAT_RATE)):
+        noise = rng.uniform(-1, 1)
+        out.append(level * math.exp(-i / BEAT_RATE * 12) * (noise - last))       # a hi-hat left to ring
+        last = noise
+    return out
+
+
+BEAT_VOICES = ("kick", "snare", "clap", "hat", "open", "bass", "melody")
+
+
+def style_rows(style: str) -> dict:
+    """A style's pattern as one sixteen-step row per voice. Clap and open hat start empty."""
+    _, _, _, kick, snare, hat, bass, *extra = BEAT_STYLES[style]
+    empty = "." * 16
+    return {"kick": kick, "snare": snare, "clap": empty, "hat": hat, "open": empty, "bass": bass,
+            "melody": extra[0] if extra else empty}
+
+
+def read_pattern(pattern) -> dict | None:
+    """A pattern sent by the grid: sixteen steps of "x", "X" or "." for each known voice. None if malformed."""
+    if not isinstance(pattern, dict):
+        return None
+    rows = {}
+    for voice in BEAT_VOICES:
+        row = pattern.get(voice, "." * 16)
+        if not (isinstance(row, str) and len(row) == 16 and set(row) <= set("xX.")):
+            return None
+        rows[voice] = row
+    return rows
+
+
+def make_beat(path: str, style: str, bpm: float, bars: int, seed: int, rows: dict | None = None) -> float:
+    """Write a beat in one of BEAT_STYLES, or with the given rows on that style's feel. Returns its length."""
+    _, _, swing, *_rest = BEAT_STYLES[style]
+    extra = BEAT_STYLES[style][7:]
+    rows = rows or style_rows(style)
+    kick_row, snare_row, hat_row, bass_row, melody_row = (rows[v] for v in ("kick", "snare", "hat", "bass", "melody"))
     rng = random.Random(seed)
     step = 60.0 / bpm / 4                                   # one sixteenth note
     total = int(bars * 16 * step * BEAT_RATE)
@@ -201,7 +246,7 @@ def make_beat(path: str, style: str, bpm: float, bars: int, seed: int) -> float:
     # The melody: a two-bar phrase from the minor pentatonic scale, chosen by the seed and then repeated,
     # so it sounds like a tune and not like random notes.
     scale = [0, 3, 5, 7, 10, 12, 15]
-    phrase = [rng.choice(scale) for _ in range(2 * melody_row.count("x"))]
+    phrase = [rng.choice(scale) for _ in range(2 * max(1, sum(c != "." for c in melody_row)))]
     sung = 0
     bass_steps = extra[1] if len(extra) > 1 else (7.5 if extra else 1.8)   # a long 808, or a short plucked bass
     for bar in range(bars):
@@ -212,6 +257,10 @@ def make_beat(path: str, style: str, bpm: float, bars: int, seed: int) -> float:
                 _hit(mix, at, _kick(0.95 if kick_row[i] == "X" else 0.85))
             if snare_row[i] != ".":
                 _hit(mix, at, _snare(0.7 if snare_row[i] == "X" else 0.5, rng))
+            if rows["clap"][i] != ".":
+                _hit(mix, at, _clap(0.7 if rows["clap"][i] == "X" else 0.55, rng))
+            if rows["open"][i] != ".":
+                _hit(mix, at, _open_hat(0.22, rng))
             if hat_row[i] != ".":
                 _hit(mix, at, _hat(0.28 if i % 4 == 0 else 0.2, rng))
             if bass_row[i] != ".":

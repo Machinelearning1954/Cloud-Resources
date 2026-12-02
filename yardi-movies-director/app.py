@@ -211,7 +211,9 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             engine_note=" ".join(notes),
             ready={"visual": gpu, "music": gpu, "voice": audio.voice_ready(), "movie": bool(movie.ffmpeg_path())},
             models=[m.public() for m in MODELS.values()],
-            beat_styles=[{"id": key, "name": style[0], "bpm": style[1]} for key, style in audio.BEAT_STYLES.items()],
+            beat_styles=[{"id": key, "name": style[0], "bpm": style[1], "rows": audio.style_rows(key)}
+                         for key, style in audio.BEAT_STYLES.items()],
+            beat_voices=list(audio.BEAT_VOICES),
             aspects={kind: list(sizes) for kind, sizes in ASPECTS.items()},
             plan={"price": 0, "credits": "unlimited", "subscription": None},
             max_batch=MAX_BATCH,
@@ -629,11 +631,17 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             seed = int(seed) if seed not in (None, "") else random.randrange(2**32)
         except (TypeError, ValueError):
             return jsonify(error="Tempo, bars and seed must be numbers."), 400
+        rows = None
+        if body.get("pattern") is not None:          # a pattern drawn on the grid, played with this style's feel
+            rows = audio.read_pattern(body["pattern"])
+            if rows is None:
+                return jsonify(error="A pattern needs sixteen steps of x or . for each sound."), 400
         new_id = uuid.uuid4().hex
-        seconds = audio.make_beat(os.path.join(out_dir, new_id + ".wav"), style, bpm, bars, seed)
+        seconds = audio.make_beat(os.path.join(out_dir, new_id + ".wav"), style, bpm, bars, seed, rows)
         job = {
             "id": new_id, "model": "beat-maker", "model_name": f"Beat maker · {name}", "kind": "music",
-            "prompt": f"{name} beat, {bpm:g} BPM, {bars} bar{'s' if bars != 1 else ''}", "aspect": "",
+            "prompt": f"{name} beat{', your pattern' if rows else ''}, {bpm:g} BPM, {bars} bar{'s' if bars != 1 else ''}",
+            "aspect": "", "pattern": rows,
             "status": "done", "progress": 1.0, "created": time.time(), "file": new_id + ".wav", "media": "audio",
             "uploaded": True,       # made by the sequencer, not a model, so the model form cannot re-run it
             "beat_style": style, "beat_bpm": bpm, "bars": bars, "seed": seed, "seconds": round(seconds, 1),

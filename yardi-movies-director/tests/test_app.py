@@ -548,6 +548,14 @@ def test_beat_maker(client, ffmpeg):
     film = wait(client, client.post("/api/movie", json=body).get_json()["id"], timeout=90)
     assert film["status"] == "done" and film["bpm"] == 75
     assert abs(film["seconds"] - 3.2) < 0.3                   # 3 s snaps to 4 beats at 75 BPM, which is 3.2 s
+    # A pattern drawn on the grid replaces the style's own, and can use the clap and the open hat.
+    rows = dict(styles["house"]["rows"], clap="....x.......x...", open="..x...x...x...x.", kick="x.......x.......")
+    drawn = client.post("/api/beat", json={"style": "house", "bars": 2, "seed": 3, "pattern": rows})
+    assert drawn.status_code == 201 and drawn.get_json()["pattern"]["clap"] == "....x.......x..."
+    plain = client.post("/api/beat", json={"style": "house", "bars": 2, "seed": 3}).get_json()
+    assert same(drawn.get_json()) != same(plain)              # it is audibly a different beat
+    assert client.post("/api/beat", json={"style": "house", "pattern": {"kick": "xx"}}).status_code == 400
+    assert client.post("/api/beat", json={"style": "house", "pattern": dict(rows, hat="o" * 16)}).status_code == 400
     assert client.post("/api/beat", json={"style": "polka"}).status_code == 400
     assert client.post("/api/beat", json={"style": "trap", "bpm": "fast"}).status_code == 400
 

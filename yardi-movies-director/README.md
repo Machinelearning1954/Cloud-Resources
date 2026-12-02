@@ -39,6 +39,9 @@ your electricity.
   smooth melodic, lo-fi, reggae one-drop, dancehall, afrobeats or house; seven of them carry a bell melody), a tempo and a length, and press "Make beat". Drums and bass
   are synthesised on the spot, with no model and nothing to install. A beat can be
   mastered and used as a movie soundtrack like any other track.
+  Open "Edit the pattern" to write your own: a grid of seven sounds (kick, snare,
+  clap, hat, open hat, bass, melody) by sixteen steps. Press a square to turn that
+  sound on at that step. Your pattern plays with the chosen style's tempo and swing.
 - **Cut to the beat**: add a soundtrack to a movie and tick "Cut to the beat". The
   studio finds the tempo of the track and makes every clip run for a whole number
   of beats, so the picture changes on the beat. The film's card shows the tempo it
