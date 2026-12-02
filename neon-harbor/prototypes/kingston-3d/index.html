@@ -1449,6 +1449,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
                                             list = [[x, z, halfLength, halfWidth, turn, strength], ...] in the parent's metres. They ground
                                             things at night and in shade, when the sun casts no shadow for them. Two calls with the same
                                             list share one geometry)
+     NH.props.wet(list)                  -> { mesh, set(k) }   k = 0..1 (night). Long warm streaks on the ground, one for each [x, z] in
+                                            the list (a lamp's spot, in world metres), stretched toward the camera: the look of
+                                            street lamps reflected in a wet road. One mesh, 1 draw call, hidden by day
      NH.props.skiff(colorHex)            -> THREE.Object3D   (open boat, 5.4 m hull plus a small outboard, bow toward +X, origin at waterline)
      NH.props.lampPost()                 -> { group, setGlow(k) }   k = 0..1; post at the origin, an arm reaching NH.LAMP_ARM along +X,
                                             the lamp head about 6 m up at the arm's end, and a soft pool of light on the ground under the head
@@ -1956,6 +1959,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     contact(list) { // the same list gives the same geometry, so the patch under every person's feet is built once
       const geo = once("contact" + JSON.stringify(list), () => { const b = bag(); for (const [x, z, hx, hz, rot, a] of list) glow(b, x, 0.035, z, hx, hz, dark(a), rot || 0); return finish(b, -1, true); });
       return glowMesh(geo, once("contactMat", () => mats().glow())); },
+    wet(list) { // each streak: a long faint sodium smear and a shorter, warmer core nearer the lamp
+      const b = bag(); for (const [x, z] of list) { glow(b, x, 0.047, z + 3.6, 0.95, 5.0, light([1, 0.5, 0.16], 0.1)); glow(b, x, 0.049, z + 2.0, 0.45, 2.3, light([1, 0.7, 0.4], 0.12)); }
+      const mat = mats().glow(), m = glowMesh(finish(b, -1, true), mat); mat.color.setScalar(0); m.visible = false;
+      return { mesh: m, set(k) { mat.color.setScalar(k); m.visible = k > 0.004; } }; },
     cart(i) { return mesh(once("cart" + (i % 3), () => cartGeo(i % 3)), mats().solid, true); },
     skiff(color) { return mesh(once("skiff" + color, () => skiffGeo(color)), mats().solid, true); },
     lampPost() {
@@ -2462,6 +2469,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     const l = NH.props.lampPost(), yard = i === sim.LAMPS.length - 1, arm = NH.LAMP_ARM / U, a = yard ? Math.PI : (i % 2 ? 0.75 : 0.25) * Math.PI;
     NH.put(l.group, x - Math.cos(a) * arm, y - Math.sin(a) * arm, 0); NH.face(l.group, a); scene.add(l.group); return l;
   });
+  // lamps reflected in a wet road at night: one streak under each street lamp (not the yard lamp), stretched toward the camera
+  const wet = NH.props.wet(sim.LAMPS.slice(0, -1).map(([x, y]) => { const q = NH.at(x, y, 0); return [q.x, q.z]; })); scene.add(wet.mesh);
   const strings = NH.props.stringLights(NH.at(912, 200, 3.6), NH.at(1146, 200, 3.6), 14); scene.add(strings.group);
 
   /* ---------------- camera ---------------- */
@@ -2549,7 +2558,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     stash.visible = !!S.stash; if (S.stash) NH.put(stash, S.stash.x, S.stash.y, 0);
     syncFeet();
     speakers.forEach((s, i) => { s.visible = i < S.delivered; });
-    for (const l of lamps) l.setGlow(tod.night);
+    for (const l of lamps) l.setGlow(tod.night); wet.set(tod.night);
     strings.setGlow(Math.min(1, tod.night * (0.55 + 0.11 * S.delivered) + 0.05 * S.delivered));
     ring.rotation.y = S.t * 0.4;
     const tgt = S.carrying ? sim.DROP : (S.stash || sim.PICK), far = sim.dist(p, tgt) > 130, a = Math.atan2(tgt.y - p.y, tgt.x - p.x);

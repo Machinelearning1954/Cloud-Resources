@@ -113,6 +113,8 @@
     const l = NH.props.lampPost(), yard = i === sim.LAMPS.length - 1, arm = NH.LAMP_ARM / U, a = yard ? Math.PI : (i % 2 ? 0.75 : 0.25) * Math.PI;
     NH.put(l.group, x - Math.cos(a) * arm, y - Math.sin(a) * arm, 0); NH.face(l.group, a); scene.add(l.group); return l;
   });
+  // lamps reflected in a wet road at night: one streak under each street lamp (not the yard lamp), stretched toward the camera
+  const wet = NH.props.wet(sim.LAMPS.slice(0, -1).map(([x, y]) => { const q = NH.at(x, y, 0); return [q.x, q.z]; })); scene.add(wet.mesh);
   const strings = NH.props.stringLights(NH.at(912, 200, 3.6), NH.at(1146, 200, 3.6), 14); scene.add(strings.group);
 
   /* ---------------- camera ---------------- */
@@ -200,7 +202,7 @@
     stash.visible = !!S.stash; if (S.stash) NH.put(stash, S.stash.x, S.stash.y, 0);
     syncFeet();
     speakers.forEach((s, i) => { s.visible = i < S.delivered; });
-    for (const l of lamps) l.setGlow(tod.night);
+    for (const l of lamps) l.setGlow(tod.night); wet.set(tod.night);
     strings.setGlow(Math.min(1, tod.night * (0.55 + 0.11 * S.delivered) + 0.05 * S.delivered));
     ring.rotation.y = S.t * 0.4;
     const tgt = S.carrying ? sim.DROP : (S.stash || sim.PICK), far = sim.dist(p, tgt) > 130, a = Math.atan2(tgt.y - p.y, tgt.x - p.x);

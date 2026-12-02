@@ -23,6 +23,9 @@
                                             list = [[x, z, halfLength, halfWidth, turn, strength], ...] in the parent's metres. They ground
                                             things at night and in shade, when the sun casts no shadow for them. Two calls with the same
                                             list share one geometry)
+     NH.props.wet(list)                  -> { mesh, set(k) }   k = 0..1 (night). Long warm streaks on the ground, one for each [x, z] in
+                                            the list (a lamp's spot, in world metres), stretched toward the camera: the look of
+                                            street lamps reflected in a wet road. One mesh, 1 draw call, hidden by day
      NH.props.skiff(colorHex)            -> THREE.Object3D   (open boat, 5.4 m hull plus a small outboard, bow toward +X, origin at waterline)
      NH.props.lampPost()                 -> { group, setGlow(k) }   k = 0..1; post at the origin, an arm reaching NH.LAMP_ARM along +X,
                                             the lamp head about 6 m up at the arm's end, and a soft pool of light on the ground under the head
@@ -530,6 +533,10 @@
     contact(list) { // the same list gives the same geometry, so the patch under every person's feet is built once
       const geo = once("contact" + JSON.stringify(list), () => { const b = bag(); for (const [x, z, hx, hz, rot, a] of list) glow(b, x, 0.035, z, hx, hz, dark(a), rot || 0); return finish(b, -1, true); });
       return glowMesh(geo, once("contactMat", () => mats().glow())); },
+    wet(list) { // each streak: a long faint sodium smear and a shorter, warmer core nearer the lamp
+      const b = bag(); for (const [x, z] of list) { glow(b, x, 0.047, z + 3.6, 0.95, 5.0, light([1, 0.5, 0.16], 0.1)); glow(b, x, 0.049, z + 2.0, 0.45, 2.3, light([1, 0.7, 0.4], 0.12)); }
+      const mat = mats().glow(), m = glowMesh(finish(b, -1, true), mat); mat.color.setScalar(0); m.visible = false;
+      return { mesh: m, set(k) { mat.color.setScalar(k); m.visible = k > 0.004; } }; },
     cart(i) { return mesh(once("cart" + (i % 3), () => cartGeo(i % 3)), mats().solid, true); },
     skiff(color) { return mesh(once("skiff" + color, () => skiffGeo(color)), mats().solid, true); },
     lampPost() {

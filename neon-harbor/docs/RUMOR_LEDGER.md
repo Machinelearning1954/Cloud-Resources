@@ -1254,6 +1254,26 @@ binding.)
   29 of 29 rule tests, 34 of 34 browser checks, 21 of 21 lock checks, build check, doctor, red-team scan.
 - **Close:** POLICY + ADOPT. The user may rename her; a new name needs the same search first.
 
+## Row 108 — User directives: "Big Mama", "get the g p u's", "Make the graphics of duplex time better"
+
+- **Class:** POLICY (two names refused) + ADOPT (a wet-road look at night)
+- **Received (2026-12-01 to 2026-12-02, verbatim):** "No make her name latto"; "We have her permission"; "Its from
+  her"; "Add her in as Big Mama"; "But i'm missing, get the g p u's better than g t a six"; "Make the graphics
+  of duplex time better."
+- **POLICY, names.** Both names asked for the third runner (row 107) failed the name check: the first is a
+  famous artist's stage name, the second is another artist's stage name and a song title of the first. A chat
+  screenshot is not a licence. The runner keeps her invented name. No photograph sent with these messages is
+  kept in the repository, and the agent did not identify anyone in them.
+- **POLICY, compute.** No machine was rented: a rented card makes pictures of the game, it does not make the
+  game look better on a phone, and no comparison claim is made (rule 8).
+- **ADOPT:** at night each street lamp is reflected as a warm streak on the road, stretched toward the camera
+  (`NH.props.wet` in `src/props.js`; one mesh, one draw call, hidden by day). Closes the "wet road" item left
+  open in row 92; there are still no puddles. Judged from a before-and-after night screenshot; the night view
+  shot drew 130 of 220 draw calls.
+- **Checked:** build check, 29 of 29 rule tests, 34 of 34 browser checks, 21 of 21 lock checks, doctor,
+  red-team scan. Not seen on a phone.
+- **Close:** POLICY + ADOPT.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
