@@ -36,7 +36,7 @@ your electricity.
   shows them. Voiceovers speak the scene only, so the box is hidden there.
   See [Context and speech](#context-and-speech).
 - **Beat maker**: on the Music tab, pick a style (boom bap, trap, reggae one-drop,
-  dancehall or house), a tempo and a length, and press "Make beat". Drums and bass
+  dancehall, house or smooth melodic, which adds a bell melody over long 808-style bass), a tempo and a length, and press "Make beat". Drums and bass
   are synthesised on the spot, with no model and nothing to install. A beat can be
   mastered and used as a movie soundtrack like any other track.
 - **Cut to the beat**: add a soundtrack to a movie and tick "Cut to the beat". The

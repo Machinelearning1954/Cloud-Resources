@@ -120,6 +120,10 @@ BEAT_STYLES = {
     "one-drop":  ("Reggae one-drop", 75, 0.12, "........X.......", "........X.......", "..x...x...x...x.", "x..x....x..x...."),
     "dancehall": ("Dancehall", 96, 0.0, "x...x...x...x...", "...x..X....x..X.", "x.x.x.x.x.x.x.x.", "x..x..x.x..x..x."),
     "house":     ("House", 124, 0.0,    "X...X...X...X...", "....X.......X...", "..x...x...x...x.", "x.x...x.x.x...x."),
+    # Smooth, melodic hip hop: a bell melody over long 808 bass, a clap on the third beat and rolling hats.
+    # The last row is the melody. Only this style has one.
+    "smooth-melodic": ("Smooth melodic", 84, 0.08, "x......x..x.....", "........X.......", "x.x.x.xxx.x.x.xx", "x.........x.....",
+                       "x..x..x...x.x..."),
 }
 BEAT_RATE = 22050
 
@@ -158,9 +162,21 @@ def _bass(level: float, freq: float, seconds: float) -> list:
     return [level * min(1.0, i / 80, (n - i) / 400) * math.sin(2 * math.pi * freq * i / BEAT_RATE) for i in range(n)]
 
 
+def _bell(level: float, freq: float, seconds: float) -> list:
+    """A soft bell: the note, plus quieter overtones that die away faster."""
+    out = []
+    for i in range(int(seconds * BEAT_RATE)):
+        t = i / BEAT_RATE
+        tone = math.sin(2 * math.pi * freq * t) + 0.4 * math.exp(-t * 6) * math.sin(2 * math.pi * freq * 2.01 * t) \
+            + 0.2 * math.exp(-t * 10) * math.sin(2 * math.pi * freq * 3.99 * t)
+        out.append(level * min(1.0, i / 40) * math.exp(-t * 3.5) * tone)
+    return out
+
+
 def make_beat(path: str, style: str, bpm: float, bars: int, seed: int) -> float:
     """Write a beat in one of BEAT_STYLES. Returns its length in seconds."""
-    _, _, swing, kick_row, snare_row, hat_row, bass_row = BEAT_STYLES[style]
+    _, _, swing, kick_row, snare_row, hat_row, bass_row, *extra = BEAT_STYLES[style]
+    melody_row = extra[0] if extra else "." * 16
     rng = random.Random(seed)
     step = 60.0 / bpm / 4                                   # one sixteenth note
     total = int(bars * 16 * step * BEAT_RATE)
@@ -168,6 +184,12 @@ def make_beat(path: str, style: str, bpm: float, bars: int, seed: int) -> float:
     root = 41.2 * 2 ** (rng.randrange(0, 8) / 12)           # a low E up to B
     riff = [0, 0, 3, 0, 5, 0, 7, 3]                          # minor-key bass movement, one note per bass hit
     played = 0
+    # The melody: a two-bar phrase from the minor pentatonic scale, chosen by the seed and then repeated,
+    # so it sounds like a tune and not like random notes.
+    scale = [0, 3, 5, 7, 10, 12, 15]
+    phrase = [rng.choice(scale) for _ in range(2 * melody_row.count("x"))]
+    sung = 0
+    long_bass = bool(extra)                                  # an 808-style bass rings until the next note
     for bar in range(bars):
         for i in range(16):
             late = swing * step if i % 2 else 0.0           # swing pushes the off-beat sixteenths back
@@ -179,8 +201,11 @@ def make_beat(path: str, style: str, bpm: float, bars: int, seed: int) -> float:
             if hat_row[i] != ".":
                 _hit(mix, at, _hat(0.28 if i % 4 == 0 else 0.2, rng))
             if bass_row[i] != ".":
-                _hit(mix, at, _bass(0.45, root * 2 ** (riff[played % len(riff)] / 12), step * 1.8))
+                _hit(mix, at, _bass(0.45, root * 2 ** (riff[played % len(riff)] / 12), step * (7.5 if long_bass else 1.8)))
                 played += 1
+            if melody_row[i] != ".":
+                _hit(mix, at, _bell(0.22, root * 8 * 2 ** (phrase[sung % len(phrase)] / 12), step * 6))
+                sung += 1
     peak = max(1.0, max(abs(v) for v in mix))
     out = array("h", (int(32000 * v / peak) for v in mix))
     write_wav(path, out.tobytes(), BEAT_RATE)
