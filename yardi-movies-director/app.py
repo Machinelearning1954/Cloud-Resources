@@ -90,6 +90,7 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
 
     app = Flask(__name__, static_folder=os.path.join(here, "static"), static_url_path="/static")
     app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
+    app.config["YARDI_OUT"] = out_dir
     engine = engine or pick_engine()
     lock = threading.Lock()
     jobs: dict[str, dict] = {}
@@ -210,6 +211,7 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             engine_note=" ".join(notes),
             ready={"visual": gpu, "music": gpu, "voice": audio.voice_ready(), "movie": bool(movie.ffmpeg_path())},
             models=[m.public() for m in MODELS.values()],
+            beat_styles=[{"id": key, "name": style[0], "bpm": style[1]} for key, style in audio.BEAT_STYLES.items()],
             aspects={kind: list(sizes) for kind, sizes in ASPECTS.items()},
             plan={"price": 0, "credits": "unlimited", "subscription": None},
             max_batch=MAX_BATCH,
@@ -451,6 +453,8 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
                 "title": title, "title_card": bool(body.get("title_card")) and bool(title),
                 "credits": str(body.get("credits") or "").strip()[:300],
                 "beat_sync": bool(body.get("beat_sync")) and "music" in tracks,
+                # A beat made here knows its own tempo, which is more reliable than detecting it.
+                "music_bpm": tracks["music"].get("beat_bpm") if "music" in tracks else None,
                 "voice_file": tracks["voice"]["file"] if "voice" in tracks else None,
                 "music_file": tracks["music"]["file"] if "music" in tracks else None,
                 "music_volume": volume, "still_seconds": still,
@@ -610,6 +614,35 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             save_library()
         return jsonify(dict(job)), 201
 
+    @app.post("/api/beat")
+    def make_beat():
+        """A drum and bass beat from the built-in sequencer, as a music take."""
+        body = request.get_json(silent=True) or {}
+        style = body.get("style")
+        if style not in audio.BEAT_STYLES:
+            return jsonify(error="Choose a beat style: " + ", ".join(audio.BEAT_STYLES) + "."), 400
+        name, default_bpm = audio.BEAT_STYLES[style][0], audio.BEAT_STYLES[style][1]
+        try:
+            bpm = max(60.0, min(180.0, float(body.get("bpm") or default_bpm)))
+            bars = max(1, min(16, int(body.get("bars") or 4)))
+            seed = body.get("seed")
+            seed = int(seed) if seed not in (None, "") else random.randrange(2**32)
+        except (TypeError, ValueError):
+            return jsonify(error="Tempo, bars and seed must be numbers."), 400
+        new_id = uuid.uuid4().hex
+        seconds = audio.make_beat(os.path.join(out_dir, new_id + ".wav"), style, bpm, bars, seed)
+        job = {
+            "id": new_id, "model": "beat-maker", "model_name": f"Beat maker · {name}", "kind": "music",
+            "prompt": f"{name} beat, {bpm:g} BPM, {bars} bar{'s' if bars != 1 else ''}", "aspect": "",
+            "status": "done", "progress": 1.0, "created": time.time(), "file": new_id + ".wav", "media": "audio",
+            "uploaded": True,       # made by the sequencer, not a model, so the model form cannot re-run it
+            "beat_style": style, "beat_bpm": bpm, "bars": bars, "seed": seed, "seconds": round(seconds, 1),
+        }
+        with lock:
+            jobs[new_id] = job
+            save_library()
+        return jsonify(dict(job)), 201
+
     @app.post("/api/jobs/<job_id>/master")
     def master_take(job_id):
         """A mastered copy of a sound take: a vocal chain or a streaming master, at a standard loudness."""
@@ -625,6 +658,7 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
                 return jsonify(error="Only a finished music or voice take can be mastered."), 400
             source_path, kind = os.path.join(out_dir, src["file"]), src["kind"]
             prompt, placeholder, seconds = src["prompt"], bool(src.get("placeholder")), src.get("seconds")
+            known_bpm = src.get("beat_bpm")
         new_id = uuid.uuid4().hex
         try:
             measured = movie.master(exe, source_path, os.path.join(out_dir, new_id + ".wav"), preset)
@@ -639,6 +673,8 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
         }
         if seconds:
             job["seconds"] = seconds
+        if known_bpm:
+            job["beat_bpm"] = known_bpm       # mastering does not change the tempo
         with lock:
             jobs[new_id] = job
             save_library()

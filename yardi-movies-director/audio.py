@@ -107,3 +107,81 @@ def voiceover(req: dict, out_dir: str, stem: str, progress: Callable[[float], No
 def wav_seconds(path: str) -> float:
     with wave.open(path, "rb") as f:
         return f.getnframes() / float(f.getframerate())
+
+
+# ---------- Beat maker ----------
+# A sixteen-step drum and bass sequencer, synthesised here. The output is the real result of
+# this tool, not a stand-in for a model, so takes it makes are not flagged as placeholders.
+# Each style: name, default tempo, swing (how late the off-beat sixteenths land, 0 to 0.3),
+# then one sixteen-step row per voice ("x" = hit, "X" = accented hit) and the bass steps.
+BEAT_STYLES = {
+    "boom-bap":  ("Boom bap", 90, 0.18, "x.....x...x.....", "....X.......X...", "x.x.x.x.x.x.x.x.", "x.....x...x....."),
+    "trap":      ("Trap", 140, 0.0,     "x.....x...x.....", "........X.......", "x.x.xxx.x.x.xxxx", "x.....x...x....."),
+    "one-drop":  ("Reggae one-drop", 75, 0.12, "........X.......", "........X.......", "..x...x...x...x.", "x..x....x..x...."),
+    "dancehall": ("Dancehall", 96, 0.0, "x...x...x...x...", "...x..X....x..X.", "x.x.x.x.x.x.x.x.", "x..x..x.x..x..x."),
+    "house":     ("House", 124, 0.0,    "X...X...X...X...", "....X.......X...", "..x...x...x...x.", "x.x...x.x.x...x."),
+}
+BEAT_RATE = 22050
+
+
+def _hit(mix: list, at: int, samples: list) -> None:
+    for i, value in enumerate(samples[: max(0, len(mix) - at)]):
+        mix[at + i] += value
+
+
+def _kick(level: float) -> list:
+    out, phase = [], 0.0
+    for i in range(int(0.28 * BEAT_RATE)):
+        t = i / BEAT_RATE
+        phase += 2 * math.pi * (45 + 110 * math.exp(-t * 28)) / BEAT_RATE     # pitch drops from 155 to 45 Hz
+        out.append(level * math.exp(-t * 11) * math.sin(phase))
+    return out
+
+
+def _snare(level: float, rng: random.Random) -> list:
+    return [level * (0.75 * math.exp(-i / BEAT_RATE * 22) * rng.uniform(-1, 1)
+                     + 0.35 * math.exp(-i / BEAT_RATE * 30) * math.sin(2 * math.pi * 190 * i / BEAT_RATE))
+            for i in range(int(0.2 * BEAT_RATE))]
+
+
+def _hat(level: float, rng: random.Random) -> list:
+    out, last = [], 0.0
+    for i in range(int(0.05 * BEAT_RATE)):
+        noise = rng.uniform(-1, 1)
+        out.append(level * math.exp(-i / BEAT_RATE * 90) * (noise - last))      # the difference keeps only the highs
+        last = noise
+    return out
+
+
+def _bass(level: float, freq: float, seconds: float) -> list:
+    n = int(seconds * BEAT_RATE)
+    return [level * min(1.0, i / 80, (n - i) / 400) * math.sin(2 * math.pi * freq * i / BEAT_RATE) for i in range(n)]
+
+
+def make_beat(path: str, style: str, bpm: float, bars: int, seed: int) -> float:
+    """Write a beat in one of BEAT_STYLES. Returns its length in seconds."""
+    _, _, swing, kick_row, snare_row, hat_row, bass_row = BEAT_STYLES[style]
+    rng = random.Random(seed)
+    step = 60.0 / bpm / 4                                   # one sixteenth note
+    total = int(bars * 16 * step * BEAT_RATE)
+    mix = [0.0] * total
+    root = 41.2 * 2 ** (rng.randrange(0, 8) / 12)           # a low E up to B
+    riff = [0, 0, 3, 0, 5, 0, 7, 3]                          # minor-key bass movement, one note per bass hit
+    played = 0
+    for bar in range(bars):
+        for i in range(16):
+            late = swing * step if i % 2 else 0.0           # swing pushes the off-beat sixteenths back
+            at = int(((bar * 16 + i) * step + late) * BEAT_RATE)
+            if kick_row[i] != ".":
+                _hit(mix, at, _kick(0.95 if kick_row[i] == "X" else 0.85))
+            if snare_row[i] != ".":
+                _hit(mix, at, _snare(0.7 if snare_row[i] == "X" else 0.5, rng))
+            if hat_row[i] != ".":
+                _hit(mix, at, _hat(0.28 if i % 4 == 0 else 0.2, rng))
+            if bass_row[i] != ".":
+                _hit(mix, at, _bass(0.45, root * 2 ** (riff[played % len(riff)] / 12), step * 1.8))
+                played += 1
+    peak = max(1.0, max(abs(v) for v in mix))
+    out = array("h", (int(32000 * v / peak) for v in mix))
+    write_wav(path, out.tobytes(), BEAT_RATE)
+    return total / BEAT_RATE

@@ -73,6 +73,16 @@
       <p class="hint status" id="contextStatus" role="status" hidden></p>
     </div>
 
+    <fieldset id="beatField">
+      <legend>Beat maker <small>drums and bass, made here, no model needed</small></legend>
+      <div class="row">
+        <label class="field"><span>Style</span><select id="beatStyle"></select></label>
+        <label class="field"><span>Tempo</span><input id="beatBpm" type="number" min="60" max="180" step="1"></label>
+        <label class="field"><span>Bars</span><select id="beatBars"></select></label>
+      </div>
+      <button type="button" class="action small" id="beatGo">Make beat</button>
+    </fieldset>
+
     <label class="field" id="lyricsField">
       <span>Lyrics <small>leave blank for an instrumental</small></span>
       <textarea id="lyrics" rows="4" maxlength="5000" placeholder="[verse]&#10;Sun come up on the harbour wall&#10;[chorus]&#10;Roll, camera, roll"></textarea>

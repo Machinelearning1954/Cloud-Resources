@@ -89,6 +89,7 @@ function renderControls() {
   $("secondsField").hidden = kind !== "video";
   $("countField").hidden = kind !== "image" || battle;
   $("lyricsField").hidden = kind !== "music";
+  $("beatField").hidden = kind !== "music";
   $("contextField").hidden = kind === "voice";   // voiceovers speak the scene itself
   if (kind === "voice" && dictation) dictation.stop();
   $("musicSecondsField").hidden = kind !== "music";
@@ -629,6 +630,30 @@ async function continueFromVideo(job) {
   }
 }
 
+// The beat maker: a built-in drum and bass sequencer. Picking a style sets its usual tempo.
+function setupBeatMaker() {
+  const styles = state.config.beat_styles;
+  fillSelect($("beatStyle"), styles.map((b) => [b.id, b.name]));
+  fillSelect($("beatBars"), [2, 4, 8, 16].map((n) => [n, `${n} bars`]));
+  $("beatBars").value = "4";
+  const useTempo = () => { $("beatBpm").value = styles.find((b) => b.id === $("beatStyle").value).bpm; };
+  $("beatStyle").onchange = useTempo;
+  useTempo();
+  $("beatGo").onclick = async () => {
+    showError("");
+    $("beatGo").disabled = true;
+    try {
+      const beat = await postJson("/api/beat", { style: $("beatStyle").value, bpm: $("beatBpm").value, bars: $("beatBars").value });
+      state.jobs.set(beat.id, beat);
+      renderTakes();
+    } catch (e) {
+      showError(e.message);
+    } finally {
+      $("beatGo").disabled = false;
+    }
+  };
+}
+
 async function masterTake(job, preset) {
   showError("");
   try {
@@ -786,6 +811,7 @@ $("viewer").addEventListener("click", (event) => { if (event.target === $("viewe
   $("speed").value = "1";
   renderChips();
   setupSpeech();
+  setupBeatMaker();
   updateContextCount();
   renderControls();
   renderCut();

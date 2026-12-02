@@ -517,6 +517,35 @@ def test_cut_to_the_beat(tmp_path, ffmpeg):
     assert silent["beat_sync"] is False           # no soundtrack, so there is no beat to cut to
 
 
+def test_beat_maker(client, ffmpeg):
+    import movie
+
+    styles = {b["id"]: b for b in client.get("/api/config").get_json()["beat_styles"]}
+    assert set(styles) == {"boom-bap", "trap", "one-drop", "dancehall", "house"}
+    res = client.post("/api/beat", json={"style": "house", "bpm": 124, "bars": 8, "seed": 3})
+    assert res.status_code == 201, res.get_json()
+    beat = res.get_json()
+    assert beat["kind"] == "music" and beat["media"] == "audio" and not beat.get("placeholder")   # real output of the tool
+    assert abs(beat["seconds"] - 8 * 4 * 60 / 124) < 0.1
+    listed = client.get(f"/api/jobs/{beat['id']}").get_json()
+    assert client.get(f"/media/{listed['file']}").data[:4] == b"RIFF"
+    path = os.path.join(client.application.config["YARDI_OUT"], listed["file"])
+    assert abs(movie.tempo(ffmpeg, path) - 124) < 3          # the tempo it was asked for is the tempo it plays at
+    again = client.post("/api/beat", json={"style": "house", "bpm": 124, "bars": 8, "seed": 3}).get_json()
+    same = lambda j: client.get(f"/media/{j['file']}").data
+    assert same(beat) == same(again)                          # the same seed gives the same beat
+    # A swung beat defeats tempo detection, so the cut uses the tempo the beat was made at.
+    drop = client.post("/api/beat", json={"style": "one-drop", "bpm": 75, "bars": 4}).get_json()
+    still = client.post("/api/generate", json={"model": "z-image-turbo", "prompt": "a kite"}).get_json()["jobs"][0]
+    wait(client, still["id"])
+    body = {"clips": [{"id": still["id"], "hold": 3}], "music": drop["id"], "beat_sync": True}
+    film = wait(client, client.post("/api/movie", json=body).get_json()["id"], timeout=90)
+    assert film["status"] == "done" and film["bpm"] == 75
+    assert abs(film["seconds"] - 3.2) < 0.3                   # 3 s snaps to 4 beats at 75 BPM, which is 3.2 s
+    assert client.post("/api/beat", json={"style": "polka"}).status_code == 400
+    assert client.post("/api/beat", json={"style": "trap", "bpm": "fast"}).status_code == 400
+
+
 def test_elo_leaderboard():
     import arena
 

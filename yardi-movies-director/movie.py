@@ -141,7 +141,7 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
         # Cut to the beat: every clip runs for a whole number of beats of the soundtrack.
         bpm = None
         if job.get("beat_sync") and job.get("music_file"):
-            bpm = tempo(ff, os.path.join(out_dir, job["music_file"]))
+            bpm = job.get("music_bpm") or tempo(ff, os.path.join(out_dir, job["music_file"]))
         if bpm:
             beat = 60.0 / bpm
             synced = []
