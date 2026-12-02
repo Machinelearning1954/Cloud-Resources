@@ -66,6 +66,44 @@ def _animation_frames(path: str, folder: str) -> float:
 CARD_SECONDS = 3.0
 
 
+def tempo(ff: str, path: str) -> float | None:
+    """Beats per minute of a track, or None when it has no steady beat.
+
+    The track is read as 8 kHz mono, turned into a 100-per-second loudness curve, and the rises
+    in that curve (note and drum onsets) are compared with themselves at every delay from 70 to
+    180 BPM. The delay where they line up best is the beat. No audio library is needed.
+    Above about 150 BPM it tends to answer with half the tempo, which still lands on the beat.
+    """
+    from array import array
+
+    raw = subprocess.run([ff, "-v", "error", "-i", path, "-t", "90", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
+                         capture_output=True).stdout
+    samples = array("h")
+    samples.frombytes(raw[: len(raw) // 2 * 2])
+    hop = 80
+    level = [sum(map(abs, samples[i:i + hop])) for i in range(0, len(samples) - hop, hop)]
+    if len(level) < 400:                      # under four seconds: too short to trust
+        return None
+    rises = [max(0, level[i] - level[i - 1]) for i in range(1, len(level))]
+    mean = sum(rises) / len(rises)
+    rises = [r - mean for r in rises]
+    power = sum(r * r for r in rises) / len(rises)
+    if power == 0:
+        return None
+
+    def match(lag: int) -> float:
+        return sum(rises[i] * rises[i - lag] for i in range(lag, len(rises))) / (len(rises) - lag) / power
+
+    scores = {lag: match(lag) for lag in range(32, 88)}          # 187 down to 68 BPM
+    lag = max(range(33, 87), key=scores.get)
+    if scores[lag] < 0.3:                     # nothing repeats: noise scores about 0.1, a real beat about 1
+        return None
+    before, here, after = scores[lag - 1], scores[lag], scores[lag + 1]
+    curve = before - 2 * here + after
+    fine = lag + (0.5 * (before - after) / curve if curve else 0.0)   # the peak usually sits between two delays
+    return round(6000.0 / fine, 1)
+
+
 def _card(path: str, width: int, height: int, text: str, small: bool = False) -> None:
     """A plain title or credits card: light text centred on black, wrapped to fit the frame."""
     import textwrap
@@ -100,6 +138,26 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
         if job.get("credits"):
             _card(os.path.join(work, "credits.png"), width, height, job["credits"], small=True)
             clips.append({"file": os.path.join(work, "credits.png"), "media": "image", "hold": CARD_SECONDS})
+        # Cut to the beat: every clip runs for a whole number of beats of the soundtrack.
+        bpm = None
+        if job.get("beat_sync") and job.get("music_file"):
+            bpm = tempo(ff, os.path.join(out_dir, job["music_file"]))
+        if bpm:
+            beat = 60.0 / bpm
+            synced = []
+            for clip in clips:
+                clip = dict(clip)
+                if clip["media"] == "image":
+                    wanted = clip.get("hold") or job["still_seconds"]
+                    clip["hold"] = max(2, round(wanted / beat)) * beat
+                elif clip["media"] == "video":
+                    source = os.path.join(out_dir, clip["file"])
+                    room = (probe(ff, source)[0] if os.path.exists(source) else 0.0) - (clip.get("start") or 0.0)
+                    beats = int(min(room, clip.get("length") or room) / beat + 1e-6)
+                    if beats >= 1:
+                        clip["length"] = beats * beat
+                synced.append(clip)
+            clips = synced
         steps = len(clips) + 2
         segments = []
         for i, clip in enumerate(clips):
@@ -162,6 +220,10 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
             ])
 
     result = {"file": name, "media": "video", "seconds": round(length, 1), "width": width, "height": height}
+    if bpm:
+        result["bpm"] = bpm
+    elif job.get("beat_sync") and job.get("music_file"):
+        note = (note + " " if note else "") + "No steady beat was found in the soundtrack, so the clips kept their own lengths."
     if note:
         result["note"] = note
     return result

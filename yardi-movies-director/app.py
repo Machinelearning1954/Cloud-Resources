@@ -450,6 +450,7 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
                           for c, (_, timing) in zip(clips, specs)],
                 "title": title, "title_card": bool(body.get("title_card")) and bool(title),
                 "credits": str(body.get("credits") or "").strip()[:300],
+                "beat_sync": bool(body.get("beat_sync")) and "music" in tracks,
                 "voice_file": tracks["voice"]["file"] if "voice" in tracks else None,
                 "music_file": tracks["music"]["file"] if "music" in tracks else None,
                 "music_volume": volume, "still_seconds": still,

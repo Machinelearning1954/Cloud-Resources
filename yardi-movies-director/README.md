@@ -35,6 +35,10 @@ your electricity.
   They are added after the scene for pictures, video and music, and the take card
   shows them. Voiceovers speak the scene only, so the box is hidden there.
   See [Context and speech](#context-and-speech).
+- **Cut to the beat**: add a soundtrack to a movie and tick "Cut to the beat". The
+  studio finds the tempo of the track and makes every clip run for a whole number
+  of beats, so the picture changes on the beat. The film's card shows the tempo it
+  found. A track with no steady beat keeps the clips' own lengths and says so.
 - **Master your sound**: press "Master vocal" on a voice take or "Master" on a music
   take. Voices get the usual studio chain (rumble cut, compressor, de-esser,
   presence lift) at -16 LUFS. Music gets a streaming master at -14 LUFS, the level

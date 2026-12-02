@@ -475,6 +475,48 @@ def test_master_a_sound_take(client, ffmpeg):
     assert client.post(f"/api/jobs/{picture['id']}/master", json={"preset": "music"}).status_code == 400
 
 
+def test_cut_to_the_beat(tmp_path, ffmpeg):
+    import json
+    import math
+    import struct
+    import wave
+
+    import movie
+
+    # A 20-second click track at exactly 120 beats per minute.
+    rate, track = 22050, os.path.join(tmp_path, "click.wav")
+    with wave.open(track, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+        frames = bytearray()
+        for n in range(rate * 20):
+            since_beat = (n % (rate // 2)) / rate
+            frames += struct.pack("<h", int(20000 * math.exp(-since_beat * 40) * math.sin(2 * math.pi * 880 * since_beat)))
+        w.writeframes(bytes(frames))
+    assert abs(movie.tempo(ffmpeg, track) - 120) < 2
+    import random
+
+    hiss = os.path.join(tmp_path, "hiss.wav")       # steady noise has no beat to find
+    with wave.open(hiss, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+        noise = random.Random(1)
+        w.writeframes(b"".join(struct.pack("<h", noise.randint(-8000, 8000)) for _ in range(rate * 10)))
+    assert movie.tempo(ffmpeg, hiss) is None
+    take = {"id": "click", "model": "ace-step", "model_name": "ACE-Step 1.5", "kind": "music", "prompt": "click",
+            "status": "done", "progress": 1.0, "created": time.time(), "file": "click.wav", "media": "audio"}
+    with open(os.path.join(tmp_path, "library.json"), "w") as f:
+        json.dump([take], f)
+    client = create_app(out_dir=str(tmp_path), engine=PreviewEngine()).test_client()
+    still = client.post("/api/generate", json={"model": "z-image-turbo", "prompt": "a kite"}).get_json()["jobs"][0]
+    wait(client, still["id"])
+    body = {"clips": [{"id": still["id"], "hold": 2.2}, {"id": still["id"], "hold": 1.3}], "music": "click", "beat_sync": True}
+    film = wait(client, client.post("/api/movie", json=body).get_json()["id"], timeout=90)
+    assert film["status"] == "done", film
+    assert abs(film["bpm"] - 120) < 2
+    assert abs(film["seconds"] - 3.5) < 0.3      # 2.2 s snaps to 4 beats (2 s), 1.3 s to 3 beats (1.5 s)
+    silent = client.post("/api/movie", json={"clips": [still["id"]], "beat_sync": True}).get_json()
+    assert silent["beat_sync"] is False           # no soundtrack, so there is no beat to cut to
+
+
 def test_elo_leaderboard():
     import arena
 

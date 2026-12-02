@@ -220,6 +220,8 @@ function renderCut() {
   }
   $("cutTracks").replaceChildren(...tracks);
   $("cutGo").disabled = cut.clips.length === 0;
+  $("cutBeat").disabled = !cut.music;          // the beat comes from the soundtrack
+  if (!cut.music) $("cutBeat").checked = false;
 }
 
 $("cutGo").onclick = async () => {
@@ -231,6 +233,7 @@ $("cutGo").onclick = async () => {
       clips: cut.clips.map((id) => ({ id, ...cut.timing[id] })), voice: cut.voice, music: cut.music,
       music_volume: cut.volume, title: $("cutTitle").value,
       title_card: $("cutTitleCard").checked, credits: $("cutCredits").value,
+      beat_sync: $("cutBeat").checked,
     });
     state.jobs.set(job.id, job);
     state.cut = { clips: [], voice: null, music: null, volume: cut.volume, timing: {} };
@@ -503,6 +506,7 @@ function takeCard(job, number) {
   if (job.seconds) info.push(`${job.seconds} s`);
   if (job.voice) info.push(job.voice, `pace ${job.speed}×`);
   if (job.lyrics) info.push("with lyrics");
+  if (job.bpm) info.push(`cut to ${job.bpm} BPM`);
   if (job.lufs != null) info.push(`${job.lufs} LUFS`, `peak ${job.true_peak} dBTP`);
   if (job.kind === "movie" && job.voice_file) info.push("voiceover");
   if (job.kind === "movie" && job.music_file) info.push("soundtrack");
