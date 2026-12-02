@@ -124,6 +124,20 @@ BEAT_STYLES = {
     # The last row is the melody. Only this style has one.
     "smooth-melodic": ("Smooth melodic", 84, 0.08, "x......x..x.....", "........X.......", "x.x.x.xxx.x.x.xx", "x.........x.....",
                        "x..x..x...x.x..."),
+    # More well-known production sounds, each by its general traits. After the melody row comes how
+    # long each bass note rings, in sixteenths (7.5 is a long 808; under 2 is a short plucked bass).
+    "dark-trap":  ("Dark trap", 140, 0.0, "x.........x..x..", "........X.......", "x.xxx.x.x.xxxxx.", "x.........x..x..",
+                   "x.....x...x.....", 7.5),
+    "drill":      ("Drill", 142, 0.0,     "x.....x....x....", "........X.....x.", "x..x..x.x..x..x.", "x.....x....x..x.",
+                   "x...x.....x.x...", 5.0),
+    "g-funk":     ("G-funk", 92, 0.1,     "x..x......x.x...", "....X.......X...", "x.x.x.x.x.x.x.x.", "x..x..x...x.x.x.",
+                   "x.......x.x.....", 1.6),
+    "bounce":     ("Bounce", 100, 0.0,    "x..x...x..x.....", "....X..x....X...", "x.xx.x.xx.xx.x.x", "x..x...x..x...x.",
+                   "................", 1.4),
+    "afrobeats":  ("Afrobeats", 104, 0.06, "x.....x...x.....", "...x..X...x...X.", "x.xx.xx.x.xx.xx.", "x..x....x.x..x..",
+                   "x..x..x.....x.x.", 1.8),
+    "lo-fi":      ("Lo-fi", 78, 0.22,     "x.....x.x.......", "....X.......X...", "x.x.x.x.x.x.x.x.", "x.......x.....x.",
+                   "x...x.x.....x...", 3.0),
 }
 BEAT_RATE = 22050
 
@@ -189,7 +203,7 @@ def make_beat(path: str, style: str, bpm: float, bars: int, seed: int) -> float:
     scale = [0, 3, 5, 7, 10, 12, 15]
     phrase = [rng.choice(scale) for _ in range(2 * melody_row.count("x"))]
     sung = 0
-    long_bass = bool(extra)                                  # an 808-style bass rings until the next note
+    bass_steps = extra[1] if len(extra) > 1 else (7.5 if extra else 1.8)   # a long 808, or a short plucked bass
     for bar in range(bars):
         for i in range(16):
             late = swing * step if i % 2 else 0.0           # swing pushes the off-beat sixteenths back
@@ -201,7 +215,7 @@ def make_beat(path: str, style: str, bpm: float, bars: int, seed: int) -> float:
             if hat_row[i] != ".":
                 _hit(mix, at, _hat(0.28 if i % 4 == 0 else 0.2, rng))
             if bass_row[i] != ".":
-                _hit(mix, at, _bass(0.45, root * 2 ** (riff[played % len(riff)] / 12), step * (7.5 if long_bass else 1.8)))
+                _hit(mix, at, _bass(0.45, root * 2 ** (riff[played % len(riff)] / 12), step * bass_steps))
                 played += 1
             if melody_row[i] != ".":
                 _hit(mix, at, _bell(0.22, root * 8 * 2 ** (phrase[sung % len(phrase)] / 12), step * 6))

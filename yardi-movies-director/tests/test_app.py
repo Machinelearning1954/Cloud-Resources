@@ -521,7 +521,11 @@ def test_beat_maker(client, ffmpeg):
     import movie
 
     styles = {b["id"]: b for b in client.get("/api/config").get_json()["beat_styles"]}
-    assert set(styles) == {"boom-bap", "trap", "one-drop", "dancehall", "house", "smooth-melodic"}
+    assert set(styles) == {"boom-bap", "trap", "one-drop", "dancehall", "house", "smooth-melodic",
+                           "dark-trap", "drill", "g-funk", "bounce", "afrobeats", "lo-fi"}
+    for style in styles:                                       # every style renders, at its own tempo
+        made = client.post("/api/beat", json={"style": style, "bars": 2, "seed": 4})
+        assert made.status_code == 201 and made.get_json()["beat_bpm"] == styles[style]["bpm"], style
     smooth = client.post("/api/beat", json={"style": "smooth-melodic", "bars": 4, "seed": 9})
     assert smooth.status_code == 201 and smooth.get_json()["beat_bpm"] == 84 and smooth.get_json()["model_name"] == "Beat maker · Smooth melodic"
     res = client.post("/api/beat", json={"style": "house", "bpm": 124, "bars": 8, "seed": 3})
