@@ -1308,6 +1308,19 @@ binding.)
   red-team scan. Not seen on a phone.
 - **Close:** ADOPT.
 
+## Row 111 — User directive: the reel from row 88 again, "Integrate this into the game"
+
+- **Class:** DEDUPE (row 88) + GOSSIP + REFERENCE (one plain idea, not built)
+- **Received (2026-12-03, verbatim):** "Integrate this into the game", with a screenshot of the same reel as in
+  row 88: a claim that a private PC build of another studio's game runs at 4K and 120 frames a second with an
+  AI assistant's help, over night footage of a motorbike on a city highway with a console log beside it.
+- **GOSSIP.** Unverifiable, as before (ADR 0014). The agent has no knowledge of any such build and took no part
+  in one. The footage is another studio's game; nothing from it is used, and no frame-rate claim is made for
+  this game (rule 8).
+- **REFERENCE, one plain idea:** riding a motorbike at night. The prototype has no vehicles the player can
+  use; that would be a new mechanic with its own rules and tests. Not built; the user decides.
+- **Close:** DEDUPE + GOSSIP + REFERENCE. Nothing adopted.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
