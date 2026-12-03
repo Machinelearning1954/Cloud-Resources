@@ -26,6 +26,9 @@
      NH.props.wet(list)                  -> { mesh, set(k) }   k = 0..1 (night). Long warm streaks on the ground, one for each [x, z] in
                                             the list (a lamp's spot, in world metres), stretched toward the camera: the look of
                                             street lamps reflected in a wet road. One mesh, 1 draw call, hidden by day
+     NH.props.puddles(list)              -> { mesh, set(k) }   k = 0..1 (night). Shallow puddles on the road: list = [[x, z, halfLength,
+                                            halfWidth, turn], ...] in world metres. Each is a dark wet patch with a pale sheen of sky by
+                                            day; by night the sheen takes the lamps' colour. One mesh, 1 draw call
      NH.props.skiff(colorHex)            -> THREE.Object3D   (open boat, 5.4 m hull plus a small outboard, bow toward +X, origin at waterline)
      NH.props.lampPost()                 -> { group, setGlow(k) }   k = 0..1; post at the origin, an arm reaching NH.LAMP_ARM along +X,
                                             the lamp head about 6 m up at the arm's end, and a soft pool of light on the ground under the head
@@ -533,6 +536,11 @@
     contact(list) { // the same list gives the same geometry, so the patch under every person's feet is built once
       const geo = once("contact" + JSON.stringify(list), () => { const b = bag(); for (const [x, z, hx, hz, rot, a] of list) glow(b, x, 0.035, z, hx, hz, dark(a), rot || 0); return finish(b, -1, true); });
       return glowMesh(geo, once("contactMat", () => mats().glow())); },
+    puddles(list) { // two meshes' worth of quads in one: the dark wet patch never changes; the sheen's colour is set by set(k)
+      const b = bag(), s = bag(); for (const [x, z, hx, hz, rot] of list) { glow(b, x, 0.036, z, hx, hz, dark(0.55), rot || 0); glow(s, x, 0.038, z, hx * 0.62, hz * 0.55, light([1, 1, 1], 0.5), rot || 0); }
+      const g = new THREE.Group(), sheenMat = mats().glow(), sheen = glowMesh(finish(s, -1, true), sheenMat); g.add(glowMesh(finish(b, -1, true), once("contactMat", () => mats().glow())), sheen); g.userData.overlay = true;
+      const DAY = new THREE.Color(0.2, 0.3, 0.42), NIGHT = new THREE.Color(0.55, 0.2, 0.03);
+      return { mesh: g, set(k) { sheenMat.color.copy(DAY).lerp(NIGHT, k); } }; },
     wet(list) { // each streak: a long faint sodium smear and a shorter, warmer core nearer the lamp
       const b = bag(); for (const [x, z] of list) { glow(b, x, 0.047, z + 3.6, 0.95, 5.0, light([1, 0.5, 0.16], 0.1)); glow(b, x, 0.049, z + 2.0, 0.45, 2.3, light([1, 0.7, 0.4], 0.12)); }
       const mat = mats().glow(), m = glowMesh(finish(b, -1, true), mat); mat.color.setScalar(0); m.visible = false;

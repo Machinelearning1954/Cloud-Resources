@@ -1294,6 +1294,20 @@ binding.)
   choice with that cost in mind.
 - **Close:** ADOPT + POLICY.
 
+## Row 110 — User directive: "Make the graphics better" (Neon Harbor 3D prototype)
+
+- **Class:** ADOPT
+- **Change (2026-12-03):** ten shallow puddles along the kerbs (`NH.props.puddles` in `src/props.js`, placed in
+  `src/main.js`): a dark wet patch with a pale sheen of sky by day, a warm sheen under the lamps at night.
+  Two draw calls; scenery only, the rules do not see them. With row 108 this completes the "wet road and
+  puddles" item left open in row 92.
+- **Judged from screenshots:** the first version was too faint to see at game distance and was strengthened;
+  a close day and night shot of one puddle was looked at. The night sheen first read slightly green and was
+  warmed; that last tweak was not re-shot.
+- **Checked:** build check, 29 of 29 rule tests, 34 of 34 browser checks, 21 of 21 lock checks, doctor,
+  red-team scan. Not seen on a phone.
+- **Close:** ADOPT.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
