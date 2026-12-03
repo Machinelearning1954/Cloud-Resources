@@ -1274,6 +1274,26 @@ binding.)
   red-team scan. Not seen on a phone.
 - **Close:** POLICY + ADOPT.
 
+## Row 109 — User directives, repeated: "Use higgsfield", "Use it to boost graphics"
+
+- **Class:** ADOPT (a second fly-through clip) + POLICY (spend) + the same mistake again
+- **Received (2026-12-03, verbatim):** "Get the GPUs closest to GTA 6 as possible using Pitchfield."; "Higgsfield";
+  "Use it to boost graphics"; "Use higgsfield".
+- **What the user was told first:** a rented card cannot improve the game on a phone; no comparison claim is
+  made (rule 8); and a new render would not show the wet road or the third runner, because the exporter leaves
+  out overlay effects, uses the default runner and has its own cameras. (The agent had first offered stills
+  "showing" those things; that offer was wrong and was withdrawn before any spend.) The user asked again, which
+  the agent took as approval of the video it had offered, capped at 40 credits.
+- **Run:** one RTX PRO 6000 at 98 credits an hour. Three camera moves of 96 frames each (aerial and quay at
+  golden hour, the game view at night; 720×1280, 192 samples), joined at 24 frames a second and uploaded as
+  `nh-kingston-flythrough-v2.mp4`. The upload is confirmed; the clip itself was not viewed.
+- **Cost: 22.58 credits**, inside the cap. **Mistake, repeated from row 105:** the session's worker restarted
+  during polling, the script finished unattended, and the machine billed about five idle minutes until its
+  timer stopped it. A rented machine cannot stop itself, and 5 minutes is the shortest idle timer offered, so
+  this will recur whenever the session restarts mid-run. Any further render should be the user's informed
+  choice with that cost in mind.
+- **Close:** ADOPT + POLICY.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
