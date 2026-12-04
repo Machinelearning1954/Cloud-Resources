@@ -1304,6 +1304,10 @@ binding.)
 - **Judged from screenshots:** the first version was too faint to see at game distance and was strengthened;
   a close day and night shot of one puddle was looked at. The night sheen first read slightly green and was
   warmed; that last tweak was not re-shot.
+- **Correction (2026-12-04, after "Update the graphics").** Re-shot, the warmed sheen was still olive-green
+  under a lamp: the dark patch dims the orange light, and dimmed orange reads as olive. The dark patch now
+  fades by three quarters at night, and the puddle shows as a warm sheen. Re-shot and looked at; all checks
+  re-run and passing.
 - **Checked:** build check, 29 of 29 rule tests, 34 of 34 browser checks, 21 of 21 lock checks, doctor,
   red-team scan. Not seen on a phone.
 - **Close:** ADOPT.

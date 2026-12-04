@@ -538,9 +538,9 @@
       return glowMesh(geo, once("contactMat", () => mats().glow())); },
     puddles(list) { // two meshes' worth of quads in one: the dark wet patch never changes; the sheen's colour is set by set(k)
       const b = bag(), s = bag(); for (const [x, z, hx, hz, rot] of list) { glow(b, x, 0.036, z, hx, hz, dark(0.55), rot || 0); glow(s, x, 0.038, z, hx * 0.62, hz * 0.55, light([1, 1, 1], 0.5), rot || 0); }
-      const g = new THREE.Group(), sheenMat = mats().glow(), sheen = glowMesh(finish(s, -1, true), sheenMat); g.add(glowMesh(finish(b, -1, true), once("contactMat", () => mats().glow())), sheen); g.userData.overlay = true;
+      const g = new THREE.Group(), sheenMat = mats().glow(), sheen = glowMesh(finish(s, -1, true), sheenMat), darkMat = mats().glow(); g.add(glowMesh(finish(b, -1, true), darkMat), sheen); g.userData.overlay = true;
       const DAY = new THREE.Color(0.2, 0.3, 0.42), NIGHT = new THREE.Color(0.55, 0.2, 0.03);
-      return { mesh: g, set(k) { sheenMat.color.copy(DAY).lerp(NIGHT, k); } }; },
+      return { mesh: g, set(k) { sheenMat.color.copy(DAY).lerp(NIGHT, k); darkMat.opacity = 1 - 0.75 * k; } }; },   // under a sodium lamp a dark patch turns the light olive, so the wet patch fades at night and the warm sheen carries it
     wet(list) { // each streak: a long faint sodium smear and a shorter, warmer core nearer the lamp
       const b = bag(); for (const [x, z] of list) { glow(b, x, 0.047, z + 3.6, 0.95, 5.0, light([1, 0.5, 0.16], 0.1)); glow(b, x, 0.049, z + 2.0, 0.45, 2.3, light([1, 0.7, 0.4], 0.12)); }
       const mat = mats().glow(), m = glowMesh(finish(b, -1, true), mat); mat.color.setScalar(0); m.visible = false;
