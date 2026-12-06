@@ -14,6 +14,36 @@ from pathlib import Path
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# Shared colour palette: red pushes risk up, blue pushes risk down.
+PALETTE = {
+    'increase': '#D62828',
+    'decrease': '#1F6FB2',
+    'neutral': '#555555',
+    'grid': '#E5E5E5',
+}
+
+
+def _apply_plot_style():
+    """Apply a clean, consistent matplotlib style to all SHAP figures."""
+    plt.rcParams.update({
+        'figure.facecolor': 'white',
+        'axes.facecolor': 'white',
+        'axes.edgecolor': PALETTE['neutral'],
+        'axes.labelcolor': '#222222',
+        'axes.titlesize': 14,
+        'axes.titleweight': 'bold',
+        'axes.labelsize': 11,
+        'axes.spines.top': False,
+        'axes.spines.right': False,
+        'xtick.color': PALETTE['neutral'],
+        'ytick.color': PALETTE['neutral'],
+        'xtick.labelsize': 10,
+        'ytick.labelsize': 10,
+        'font.size': 10,
+        'savefig.facecolor': 'white',
+        'savefig.dpi': 300,
+    })
+
 
 class ModelExplainer:
     """SHAP-based model explainability for vehicle failure predictions."""
@@ -251,8 +281,11 @@ class ModelExplainer:
         )
         
         # Create plot
+        _apply_plot_style()
         plt.figure(figsize=(10, 6))
         shap.plots.waterfall(explanation, max_display=max_display, show=False)
+        plt.suptitle('Why this prediction? Feature contributions',
+                     fontsize=14, fontweight='bold', y=1.02)
         plt.tight_layout()
         
         if output_path:
@@ -275,13 +308,16 @@ class ModelExplainer:
         if self.shap_values is None:
             self.explain_predictions(X)
         
+        _apply_plot_style()
         plt.figure(figsize=(10, 8))
         shap.summary_plot(
-            self.shap_values, X, 
+            self.shap_values, X,
             feature_names=self.feature_names,
             max_display=max_display,
             show=False
         )
+        plt.suptitle('Global feature importance (SHAP summary)',
+                     fontsize=14, fontweight='bold', y=1.02)
         plt.tight_layout()
         
         if output_path:
@@ -320,14 +356,42 @@ class ModelExplainer:
         # Get SHAP values
         shap_values = self.explainer.shap_values(X_scaled)
         
-        # Create force plot
-        force_plot = shap.force_plot(
-            self.explainer.expected_value,
-            shap_values[0],
-            X.iloc[0],
-            feature_names=self.feature_names,
-            matplotlib=True,
-            show=False
+        # Horizontal bar chart of the top contributors. The matplotlib
+        # force plot overlaps its labels badly when many features are shown,
+        # so this draws a readable diverging bar chart instead.
+        _apply_plot_style()
+        risk_score = int(self.model.predict_proba(X_scaled)[0, 1] * 100)
+        contrib = pd.DataFrame({
+            'feature': [self._format_feature_name(f) for f in self.feature_names],
+            'shap': shap_values[0],
+        })
+        contrib = contrib.loc[contrib['shap'].abs().sort_values().index].tail(10)
+
+        fig, ax = plt.subplots(figsize=(10, 6))
+        colors = [PALETTE['increase'] if v > 0 else PALETTE['decrease']
+                  for v in contrib['shap']]
+        bars = ax.barh(contrib['feature'], contrib['shap'],
+                       color=colors, height=0.65)
+        ax.axvline(0, color=PALETTE['neutral'], linewidth=1)
+        ax.grid(axis='x', color=PALETTE['grid'], linewidth=0.8)
+        ax.set_axisbelow(True)
+
+        span = max(contrib['shap'].abs().max(), 1e-9)
+        for bar, v in zip(bars, contrib['shap']):
+            ax.annotate(
+                f"{v:+.2f}",
+                xy=(v, bar.get_y() + bar.get_height() / 2),
+                xytext=(6 if v >= 0 else -6, 0),
+                textcoords='offset points',
+                ha='left' if v >= 0 else 'right',
+                va='center', fontsize=10, color='#222222'
+            )
+        ax.set_xlim(-span * 1.25, span * 1.25)
+        ax.set_xlabel('Contribution to risk (SHAP value)')
+        ax.set_title(
+            f'Risk score {risk_score}/100: top contributing factors\n'
+            f'Red = increases risk   |   Blue = decreases risk',
+            loc='left', pad=12
         )
         
         if output_path:
