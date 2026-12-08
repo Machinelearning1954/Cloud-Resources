@@ -68,6 +68,10 @@ phone browser. Throwaway code, not the game. Ledger row 80.
   be locked to the device: the record is sealed with AES-256-GCM and the key comes
   from a passkey, released by the device's own screen lock. Read "What the lock is
   not" below before describing it to anyone.
+- **Tune panel** (row 112): the pause screen's Tune button shows a slider for every entry of the
+  rules' `config` table, using its own min, max and step. Changes apply at once and are not saved;
+  Defaults puts them back. Changing any value marks the run as a code does, so it does not count
+  as a win.
 - **Controls and screens:** as Crate Run. Phone: drag to move, Drop button. Keyboard:
   arrows or WASD, Space, P, M. The title card has Start, Play as and Cast.
 

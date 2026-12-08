@@ -358,10 +358,12 @@
       <p class="sub">A one-block prototype for Neon Harbor: Kingston, drawn in real-time 3D. Not the game.</p>
       <p>Doors open at 7:00 PM. Carry <b>5 speaker crates</b> from Keelwright Boatworks to Zinc Roof Soundhall.</p>
       <ul><li>Patrols only care while you are <b>carrying</b>.</li><li>Put the crate down to walk past clean, then come back for it.</li><li>Buildings block their view.</li></ul>
-      <p class="sub">Phone: drag anywhere to move, tap Drop, tap View for another camera angle. Keyboard: arrows or WASD, Space to drop or pick up, P pause, M sound, C camera angle, G glasses view.</p>
+      <p class="sub">Phone: drag anywhere to move, tap Drop, tap View for another camera angle. Keyboard: arrows or WASD, Space to drop or pick up, P pause (values can be tuned from there), M sound, C camera angle, G glasses view.</p>
       <div class="row">${btn("go", "Start")}${btn("who", "Play as: " + sim.CAST[[0, SECOND, THIRD][hero]].name.split(" ")[0], true)}${btn("cast", "Cast", true)}</div>${saved}`;
     else if (scn === "figures") { box.innerHTML = ""; say("Tap or press any key to go back"); return; }
-    else if (scn === "pause") box.innerHTML = `<h1>Paused</h1><div class="row">${btn("go", "Resume")}${btn("again", "Restart", true)}</div>
+    else if (scn === "tune") box.innerHTML = `<h1>Tune</h1><p class="sub">A slider for every value in the rules' tuning table. Changes apply at once. Changing any value marks this run, as a code does: it will not count as a win.</p>
+      <div id="sliders"></div><div class="row">${btn("back", "Back")}${btn("defaults", "Defaults", true)}</div>`;
+    else if (scn === "pause") box.innerHTML = `<h1>Paused</h1><div class="row">${btn("go", "Resume")}${btn("again", "Restart", true)}${btn("tunebtn", "Tune", true)}</div>
       <p class="sub">Codes: tap six directions (or use the arrow keys). Try Up Up Down Left Right Down.</p>
       <div id="code"></div><p class="sub" id="codemsg" role="status"></p>
       <div class="pad"><span></span><button class="key" data-d="U" type="button">Up</button><span></span>
@@ -374,11 +376,27 @@
     if (go) go.onclick = () => { if (scn === "title") restart(); scn = "play"; sound(); showCard(); say(S.t ? "" : "Walk into the crate pile to pick one up."); };
     if (again) again.onclick = () => { restart(); scn = "play"; sound(); showCard(); say("Walk into the crate pile to pick one up."); };
     if (cast) cast.onclick = () => { scn = "figures"; showCard(); };
+    if ($("tunebtn")) $("tunebtn").onclick = () => { scn = "tune"; showCard(); };
+    if ($("back")) $("back").onclick = () => { scn = "pause"; showCard(); };
+    if ($("defaults")) $("defaults").onclick = () => { for (const [k, v] of Object.entries(DEFAULTS)) sim.config[k].value = v; showCard(); };
+    if ($("sliders")) buildSliders($("sliders"));
     const who = $("who"); if (who) who.onclick = () => { choose((hero + 1) % heroes.length); showCard(); };
     if (NH.save) NH.save.bind(box, () => showCard(true));
-    if (!keepFocus) (go || again).focus();
+    if (!keepFocus) { const f = go || again || $("back"); if (f) f.focus(); }
   }
-  function pause() { if (scn === "play") { scn = "pause"; showCard(); } else if (scn === "pause") { scn = "play"; showCard(); } }
+  function pause() { if (scn === "play") { scn = "pause"; showCard(); } else if (scn === "pause") { scn = "play"; showCard(); } else if (scn === "tune") { scn = "pause"; showCard(); } }
+  // tuning panel (from the pause screen): one slider per entry of sim.config, using its own min, max and step
+  const DEFAULTS = Object.fromEntries(Object.entries(sim.config).map(([k, c]) => [k, c.value]));
+  const label = (k) => k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
+  function buildSliders(host) {
+    for (const [k, c] of Object.entries(sim.config)) {
+      const row = document.createElement("label"), name = document.createElement("span"), out = document.createElement("b"), r = document.createElement("input");
+      name.textContent = label(k); out.textContent = c.value; r.type = "range"; r.min = c.min; r.max = c.max; r.step = c.step; r.value = c.value; r.dataset.key = k;
+      r.setAttribute("aria-label", label(k));
+      r.oninput = () => { c.value = +r.value; out.textContent = c.value; if (c.value !== DEFAULTS[k]) S.cheated = true; };
+      row.append(name, out, r); host.append(row);
+    }
+  }
   function setMute() { muted = !muted; $("mute").textContent = muted ? "Muted" : "Sound"; $("mute").setAttribute("aria-pressed", String(muted)); }
   function leaveFigures() { if (scn === "figures") { scn = "title"; say(""); showCard(); return true; } return false; }
   function press(k) {
@@ -422,6 +440,7 @@
     choose(i) { choose(i); }, get hero() { return hero; },  // pick runner 0, 1 or 2; which one is picked
     get cones() { return patrolViews.map((v) => +v.cone.mesh.scale.x.toFixed(3)); },   // how far each drawn vision cone reaches, as a multiple of seeRange
     get feet() { return feet ? feet.count : 0; },
+    tuneDefaults: DEFAULTS,
     get glasses() { return glasses; }, setGlasses(on) { setGlasses(on); },
     get angle() { return ANGLES[angle].name; }, setAngle(i) { setAngle(i); }, angles: ANGLES.map((a) => a.name),
     get circling() { return !!(beat.panner); }, get hums() { return hums.map((h) => (h ? +h.level.toFixed(4) : 0)); }, sound() { sound(); },

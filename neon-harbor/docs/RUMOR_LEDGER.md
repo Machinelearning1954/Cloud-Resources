@@ -1325,6 +1325,28 @@ binding.)
   use; that would be a new mechanic with its own rules and tests. Not built; the user decides.
 - **Close:** DEDUPE + GOSSIP + REFERENCE. Nothing adopted.
 
+## Row 112 — User directive: a game-making template repository, "integrate this into my video game"
+
+- **Class:** REFERENCE (read, not installed) + ADOPT (one idea, rebuilt)
+- **Received (2026-12-08, verbatim):** "https://github.com/Donchitos/Claude-Code-Game-Studios … integrate this into my
+  video game." (tracking parameters left off).
+- **What it is,** read at commit `abc0de7` (release 1.3.0): an MIT-licensed template for Claude Code that turns a
+  described idea into a browser game and grows it. It is meant to be the root of its own repository: its own
+  `CLAUDE.md`, 49 agent definitions (most for Godot, Unity and Unreal teams), 78 skills, and 15 hooks that run on
+  every session start, tool call, compaction and stop. One hook checks the internet for updates; others vet
+  commits and pushes.
+- **Not installed.** Merged here, its `CLAUDE.md`, agents and hooks would clash with this project's contract,
+  agents and hook, and its commit and push hooks would sit across this project's own git routine. Nothing from
+  it was copied into the tree; the checkout lives outside the repository.
+- **Already here in kind:** a one-page brief, headless browser checks, screenshots judged before handover, and an
+  honest "not yet played" line.
+- **ADOPT, rebuilt in this project's code (no code copied):** its "tweak panel with a slider for every value".
+  The pause screen's Tune button lists every entry of `sim.config` as a slider with its own min, max and step;
+  changes apply at once, are not saved, and mark the run as a code does. A browser check was added (35).
+- **Checked:** build check, 29 of 29 rule tests, 35 of 35 browser checks, 21 of 21 lock checks, doctor, red-team
+  scan; a screenshot of the panel looked at. Not seen on a phone.
+- **Close:** REFERENCE + ADOPT.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.

@@ -110,6 +110,12 @@ const ok = (name, pass, detail) => { results.push([!!pass, name, detail]); };
   ok("standing at a clothesline, unseen, changes the shirt", change.outfit === 1 && change.buzz === "[40,30,40]" && /Shirt changed/.test(change.toast) && change.back === 0, JSON.stringify(change));
   ok("a dub plate is collected and the win card counts it", change.plates === 1 && change.plateBuzz === "[25,20,25]" && /Dub plates found: 1 of 3/.test(change.card), JSON.stringify(change));
   ok("the win card notes an unseen run only when no patrol ever saw you carrying", change.spotted === false && /Unseen run/.test(change.card) && !/Unseen run/.test(change.card2) && /Dub plates found: 0 of 3/.test(change.card2), JSON.stringify(change));
+  const tuned = await p.evaluate(() => { const g = window.game; g.start(); g.press("p"); document.getElementById("tunebtn").click();
+    const sl = document.querySelectorAll("#sliders input"), r = { sliders: sl.length, keys: Object.keys(NH.sim.config).length, before: g.state.cheated };
+    const w = document.querySelector('#sliders input[data-key="walkSpeed"]'); w.value = w.max; w.dispatchEvent(new Event("input"));
+    r.walk = NH.sim.tune.walkSpeed; r.max = NH.sim.config.walkSpeed.max; r.after = g.state.cheated;
+    document.getElementById("defaults").click(); r.reset = NH.sim.tune.walkSpeed === g.tuneDefaults.walkSpeed; document.getElementById("back").click(); r.scene = g.scene; return r; });
+  ok("the pause screen's Tune panel has a slider per tuning value, applies it, marks the run and resets", tuned.sliders === tuned.keys && !tuned.before && tuned.walk === tuned.max && tuned.after && tuned.reset && tuned.scene === "pause", JSON.stringify(tuned));
   ok("no errors while checking the added rules and senses", errors.length === 0, errors.join(" | ")); await cx.close();
 
   // 5. other screen shapes: folded cover screen, unfolded inner screen, landscape
