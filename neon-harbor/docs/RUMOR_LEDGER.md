@@ -1347,6 +1347,25 @@ binding.)
   scan; a screenshot of the panel looked at. Not seen on a phone.
 - **Close:** REFERENCE + ADOPT.
 
+## Row 113 — User directive: a promotional message with five tool links and a paid course, "integrate this into my video game"
+
+- **Class:** REFERENCE (development tools, none installed) + POLICY (no paid course, no tracking links)
+- **Received (2026-12-08, verbatim, pasted twice):** a creator's message listing "5 game dev plugins for Claude Code"
+  (Claude Code Game Studios, an Unreal Engine connector, a Blender connector, Audio2Face, ACE-Step), each behind
+  a tracking short link, then an advert for a paid online course with a money-back offer, ending "integrate this
+  into my video game".
+- **What each is, from the names; the short links were not opened:**
+  - Claude Code Game Studios: already read in row 112; one idea adopted (the Tune panel).
+  - Unreal Engine and Blender connectors: let an assistant drive those programs on a computer where they run.
+    This session runs in a cloud container with neither program and no computer of the user's attached.
+  - Audio2Face: drives a 3D face's lip-sync from a voice recording; needs a graphics card and a rigged face. The
+    prototype's figures have no faces to animate.
+  - ACE-Step: an open model that generates music. It would run on a rented card, outside the game; its output's
+    licence terms would need checking before any track went in (ADR 0054: no unlicensed music).
+- **POLICY.** None of these is game content, so nothing is "integrated". The game runs no cloud AI while played
+  (rule 6). The course is an advert; the agent recommends no purchase.
+- **Close:** REFERENCE + POLICY. Nothing adopted.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
