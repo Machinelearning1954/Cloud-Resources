@@ -18,7 +18,9 @@
      NH.props.plate()                    -> THREE.Object3D   (a dub plate: a 12-inch record standing on edge, 0.5 m across so it reads
                                             from the game camera, with a yellow label; a collectible; 1 draw call)
      NH.props.sign(i)                    -> THREE.Object3D   (i = 0..3: a hand-painted shop sign on two posts, board 2.6 m wide with its
-                                            top 3 m up, lettering on the +X face, for four made-up local businesses; 2 draw calls)
+                                            top 3 m up, lettering on the +X face, for four made-up local businesses. A neon tube runs
+                                            round the board; at night the tube, the lettering and a haze in front of it light up and
+                                            a coloured pool falls on the pavement: call group.userData.setGlow(k), k = 0..1; 5 draw calls)
      NH.props.contact(list)              -> THREE.Object3D   (soft dark patches on the ground, one mesh for the whole list, 1 draw call;
                                             list = [[x, z, halfLength, halfWidth, turn, strength], ...] in the parent's metres. They ground
                                             things at night and in shade, when the sun casts no shadow for them. Two calls with the same
@@ -531,7 +533,18 @@
       const frame = mesh(once("signFrame", () => { const b = bag(), WOOD = lin(0x6a4a2e);
         for (const z of [-1.2, 1.2]) solid(b, BOX, at(0, 1.5, z, 0.09, 3, 0.09), WOOD, VARNISH);
         solid(b, BOX, at(0, 2.5, 0, 0.08, 1.04, 2.66), mul(WOOD, 0.8), VARNISH); return finish(b, 30); }), mats().solid, true);
-      g.add(frame, face); return g;
+      // neon: a thin tube round the board on its face, a haze standing in front of it, a pool on the ground below
+      const NEON = [0xff4fa3, 0x3ff0ff, 0x5dff7a, 0xffb347][i % 4], c = new THREE.Color(NEON), off = new THREE.Color(0x3a3a40), on = c.clone().multiplyScalar(1.1);
+      const tubeMat = new THREE.MeshBasicMaterial({ name: "neon", color: off.clone() }), T = 0.035;
+      const tube = mesh(once("neonTube", () => { const b = bag(); for (const y of [2.0, 3.0]) solid(b, BOX, at(0.12, y, 0, T, T, 2.72), [1, 1, 1]); for (const z of [-1.36, 1.36]) solid(b, BOX, at(0.12, 2.5, z, T, 1.0 + T, T), [1, 1, 1]); return finish(b, 30); }), tubeMat);
+      const col = [c.r, c.g, c.b], haze = bag(), pool = bag();
+      glow(haze, 0, 0, 0, 1.0, 1.9, light(col, 0.8)); glow(pool, 1.4, 0.05, 0, 1.7, 2.1, light(col, 0.5));
+      const hazeMat = mats().glow(), poolMat = mats().glow(), hazeM = glowMesh(finish(haze, -1, true), hazeMat), poolM = glowMesh(finish(pool, -1, true), poolMat);
+      hazeM.rotation.z = PI / 2; hazeM.position.set(0.3, 2.5, 0);   // the flat glow quad stood upright, facing +X, just in front of the board
+      const faceMat = face.material; faceMat.emissive = new THREE.Color(0xffffff); faceMat.emissiveMap = faceMat.map; faceMat.emissiveIntensity = 0;
+      g.userData.setGlow = (k) => { tubeMat.color.copy(off).lerp(on, k); hazeMat.color.setScalar(k); poolMat.color.setScalar(k); hazeM.visible = poolM.visible = k > 0.004; faceMat.emissiveIntensity = 0.55 * k; };
+      g.userData.setGlow(0);
+      g.add(frame, face, tube, hazeM, poolM); return g;
     },
     contact(list) { // the same list gives the same geometry, so the patch under every person's feet is built once
       const geo = once("contact" + JSON.stringify(list), () => { const b = bag(); for (const [x, z, hx, hz, rot, a] of list) glow(b, x, 0.035, z, hx, hz, dark(a), rot || 0); return finish(b, -1, true); });

@@ -98,7 +98,7 @@
   // dub plates to find in the alleys: they turn slowly, and vanish once collected
   const plates = sim.PLATES.map(([x, y]) => { const d = NH.props.plate(); NH.put(d, x, y, 0); scene.add(d); return d; });
   // hand-painted shop signs on the pavements, facing south to the camera; scenery only
-  [[480, 392, 0], [720, 392, 1], [600, 912, 2], [480, 1312, 3]].forEach(([x, y, i]) => { const s = NH.props.sign(i); NH.put(s, x, y, 0); s.rotation.y = -Math.PI / 2; scene.add(s); });
+  const signs = [[480, 392, 0], [720, 392, 1], [600, 912, 2], [480, 1312, 3]].map(([x, y, i]) => { const s = NH.props.sign(i); NH.put(s, x, y, 0); s.rotation.y = -Math.PI / 2; scene.add(s); return s; });   // they light up as neon at night
   // contact shading under the standing props: one mesh for all of them
   { const U2 = NH.U, wx = (x) => (x - sim.W / 2) * U2, wz = (y) => (y - sim.H / 2) * U2, L = [];
     CARTS.forEach(([x, y]) => L.push([wx(x), wz(y), 0.8, 1.25, 0, 0.5]));
@@ -206,7 +206,7 @@
     stash.visible = !!S.stash; if (S.stash) NH.put(stash, S.stash.x, S.stash.y, 0);
     syncFeet();
     speakers.forEach((s, i) => { s.visible = i < S.delivered; });
-    for (const l of lamps) l.setGlow(tod.night); wet.set(tod.night); puddles.set(tod.night);
+    for (const l of lamps) l.setGlow(tod.night); wet.set(tod.night); puddles.set(tod.night); for (const s of signs) s.userData.setGlow(tod.night);
     strings.setGlow(Math.min(1, tod.night * (0.55 + 0.11 * S.delivered) + 0.05 * S.delivered));
     ring.rotation.y = S.t * 0.4;
     const tgt = S.carrying ? sim.DROP : (S.stash || sim.PICK), far = sim.dist(p, tgt) > 130, a = Math.atan2(tgt.y - p.y, tgt.x - p.x);

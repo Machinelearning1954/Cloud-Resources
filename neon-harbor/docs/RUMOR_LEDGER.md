@@ -1366,6 +1366,21 @@ binding.)
   (rule 6). The course is an advert; the agent recommends no purchase.
 - **Close:** REFERENCE + POLICY. Nothing adopted.
 
+## Row 114 — User directive: "Get me to gta 6 level of graphics" (again)
+
+- **Class:** DEDUPE (row 88) + ADOPT
+- **POLICY, unchanged:** no comparison claim (rule 8). One original, checked change instead.
+- **ADOPT:** the four shop signs light up as neon at night (`NH.props.sign` in `src/props.js`): a thin tube in its
+  own colour round each board (pink, cyan, green, amber), the lettering glowing from its own paint, a haze in
+  front and a coloured pool on the pavement, all driven by the night level. Each sign now costs 5 draw calls
+  (was 2), 12 more in all.
+- **Judged from screenshots:** the first version washed the tube out to near white and the pool was lost under
+  the street lamps; the colour was made stronger and less overdriven, then re-shot close by night. Where a sign
+  stands beside a street lamp its pool is still mostly drowned by the lamp.
+- **Checked:** build check, 29 of 29 rule tests, 35 of 35 browser checks, 21 of 21 lock checks, doctor, red-team
+  scan. Not seen on a phone.
+- **Close:** DEDUPE + ADOPT.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
