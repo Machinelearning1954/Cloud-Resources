@@ -1381,6 +1381,23 @@ binding.)
   scan. Not seen on a phone.
 - **Close:** DEDUPE + ADOPT.
 
+## Row 115 — User directives: "Act as a Rockstar developer", "Get Me to gta"
+
+- **Class:** DEDUPE (row 88) + POLICY + ADOPT (street traffic)
+- **POLICY, unchanged:** the agent does not speak as another studio or use its methods, and makes no comparison
+  claim (rule 8). One original, checked change instead.
+- **ADOPT:** three civilian pickups drive two street loops (`syncTraffic` in `src/main.js`). They keep left, as
+  Jamaica drives, brake when the player is in front of them and move off again. Scenery only: the rules and the
+  patrols do not see them, so a pickup neither blocks a sight line nor a patrol. Three more draw calls before
+  shadows.
+- **Found on the way:** the first version moved only when frames were drawn less than a second apart, and
+  reported a position one frame old; both were caught by the new browser check and fixed.
+- **Checked:** build check, 29 of 29 rule tests, 36 of 36 browser checks (one new: the pickups move, hold for
+  the player and move off), 21 of 21 lock checks, doctor, red-team scan; one screenshot looked at.
+- **Not checked:** how traffic reads at night (the pickups have no headlight pools), whether a pickup can pass
+  through a patrol car or a passer-by (nothing stops it), and anything on a phone.
+- **Close:** DEDUPE + POLICY + ADOPT.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.

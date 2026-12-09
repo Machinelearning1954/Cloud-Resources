@@ -63,7 +63,7 @@ files that claim to be the original — that is fabrication.
    crew/radio references, a swapped third-party library). When you add a checker
    rule, add an attack for it there.
    If `prototypes/kingston-3d/` changed: `node build.js`, then the three Node tests in
-   its `test/` folder, then `node dev/check.js` (35 browser checks; needs Playwright). If
+   its `test/` folder, then `node dev/check.js` (36 browser checks; needs Playwright). If
    `main.js`, `save.js` or `lock.js` changed, also `node dev/lock-check.js` (21 checks).
    If `world.js`, `people.js`, `props.js` or `lighting.js` changed, copy it over
    `dev/baseline/` once the change is in: `node build.js --check` fails while they differ.

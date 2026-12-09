@@ -116,6 +116,12 @@ const ok = (name, pass, detail) => { results.push([!!pass, name, detail]); };
     r.walk = NH.sim.tune.walkSpeed; r.max = NH.sim.config.walkSpeed.max; r.after = g.state.cheated;
     document.getElementById("defaults").click(); r.reset = NH.sim.tune.walkSpeed === g.tuneDefaults.walkSpeed; document.getElementById("back").click(); r.scene = g.scene; return r; });
   ok("the pause screen's Tune panel has a slider per tuning value, applies it, marks the run and resets", tuned.sliders === tuned.keys && !tuned.before && tuned.walk === tuned.max && tuned.after && tuned.reset && tuned.scene === "pause", JSON.stringify(tuned));
+  const cars = await p.evaluate(() => { const g = window.game; g.start(); g.step(1); g.render(0.016); const a = g.traffic; g.step(120); g.render(0.016); const b = g.traffic;
+    const s = g.state, c = b[0], tick = (n) => { for (let i = 0; i < n; i++) { g.step(1); g.render(0.016); } };   // one draw a step, as in real play
+    s.player.x = c.x + 40; s.player.y = c.y; tick(1); const d0 = g.traffic[0].d; tick(60); const held = g.traffic[0];
+    s.player.x = 240; s.player.y = 1425; tick(60); const freed = g.traffic[0];
+    return { n: a.length, moved: b.every((q, i) => q.d > a[i].d + 100), d0, heldD: held.d, braking: held.braking, freedD: freed.d, freeBraking: freed.braking }; });
+  ok("three civilian pickups drive the streets, brake for the player ahead and move off again", cars.n === 3 && cars.moved && cars.braking && cars.heldD === cars.d0 && !cars.freeBraking && cars.freedD > cars.heldD + 30, JSON.stringify(cars));
   ok("no errors while checking the added rules and senses", errors.length === 0, errors.join(" | ")); await cx.close();
 
   // 5. other screen shapes: folded cover screen, unfolded inner screen, landscape

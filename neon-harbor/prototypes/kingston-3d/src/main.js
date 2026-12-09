@@ -106,6 +106,23 @@
     MURALS.forEach(([x, y]) => L.push([wx(x), wz(y) + 0.3, 3.6, 0.7, 0, 0.4]));
     sim.PICK && L.push([wx(sim.PICK.x), wz(sim.PICK.y), 1.5, 1.5, 0, 0.45]);                                                       // the crate pile
     scene.add(NH.props.contact(L)); }
+  // traffic: three civilian pickups driving the street loops, scenery only (the rules and the patrols do not see them).
+  // They keep to the left, as Jamaica drives, and brake for the player instead of driving through them.
+  const LOOPS = [[[340, 420], [860, 420], [860, 940], [340, 940]], [[860, 940], [860, 1340], [340, 1340], [340, 940]]];
+  const traffic = [[0, 0], [1, 500], [0, 1040]].map(([loop, start], i) => { const v = NH.props.pickup(i + 1), pts = LOOPS[loop]; scene.add(v);
+    return { v, pts, start, d: start, len: pts.reduce((n, p, k) => n + Math.hypot(pts[(k + 1) % pts.length][0] - p[0], pts[(k + 1) % pts.length][1] - p[1]), 0), x: 0, y: 0, ang: 0, braking: false }; });
+  let trafficT = 0;
+  function trafficAt(c, d) { let r = ((d % c.len) + c.len) % c.len; for (let k = 0; k < c.pts.length; k++) { const a = c.pts[k], b = c.pts[(k + 1) % c.pts.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (r <= l) { const ang = Math.atan2(b[1] - a[1], b[0] - a[0]); return [a[0] + (b[0] - a[0]) * r / l + Math.sin(ang) * 13, a[1] + (b[1] - a[1]) * r / l - Math.cos(ang) * 13, ang]; } r -= l; } return [c.pts[0][0], c.pts[0][1], 0]; }
+  function syncTraffic() {
+    const dt = S.t - trafficT; trafficT = S.t; if (dt < 0) for (const c of traffic) c.d = c.start;   // a new run puts them back
+    for (const c of traffic) {
+      const [bx, by, ba] = trafficAt(c, c.d), ax = bx + Math.cos(ba) * 34, ay = by + Math.sin(ba) * 34;
+      c.braking = Math.hypot(S.player.x - ax, S.player.y - ay) < 36 || Math.hypot(S.player.x - bx, S.player.y - by) < 30;
+      if (!c.braking && dt > 0) c.d += 62 * dt;   // S.t is game time: it stands still while paused, so no cap is needed
+      const [x, y, ang] = trafficAt(c, c.d); c.x = x; c.y = y; c.ang = ang; NH.put(c.v, x, y, 0); NH.face(c.v, ang);
+    }
+  }
   // pickups parked on the quay
   PICKUPS.forEach(([x, y, a], i) => { const v = NH.props.pickup(i); NH.put(v, x, y, 0); v.rotation.y = a; scene.add(v); });
   sim.SKIFFS.forEach(([x, color], i) => { const b = NH.props.skiff(new THREE.Color(color).getHex()); NH.put(b, x, sim.WATER + 44, -0.35); b.rotation.y = 0.15 * (i - 1); scene.add(b); });
@@ -204,7 +221,7 @@
       if (v.foot) v.update(dt, { moving: playing, carrying: false, walk: S.t * 6 }); else v.update(dt, { sees: g.sees, night: tod.night, t: S.t });
     });
     stash.visible = !!S.stash; if (S.stash) NH.put(stash, S.stash.x, S.stash.y, 0);
-    syncFeet();
+    syncFeet(); syncTraffic();
     speakers.forEach((s, i) => { s.visible = i < S.delivered; });
     for (const l of lamps) l.setGlow(tod.night); wet.set(tod.night); puddles.set(tod.night); for (const s of signs) s.userData.setGlow(tod.night);
     strings.setGlow(Math.min(1, tod.night * (0.55 + 0.11 * S.delivered) + 0.05 * S.delivered));
@@ -440,6 +457,7 @@
     choose(i) { choose(i); }, get hero() { return hero; },  // pick runner 0, 1 or 2; which one is picked
     get cones() { return patrolViews.map((v) => +v.cone.mesh.scale.x.toFixed(3)); },   // how far each drawn vision cone reaches, as a multiple of seeRange
     get feet() { return feet ? feet.count : 0; },
+    get traffic() { return traffic.map((c) => ({ x: +c.x.toFixed(1), y: +c.y.toFixed(1), d: +c.d.toFixed(1), braking: c.braking })); },
     tuneDefaults: DEFAULTS,
     get glasses() { return glasses; }, setGlasses(on) { setGlasses(on); },
     get angle() { return ANGLES[angle].name; }, setAngle(i) { setAngle(i); }, angles: ANGLES.map((a) => a.name),
