@@ -91,7 +91,7 @@ compiler line numbers, not assumptions.
 
 ## Pending intake queue
 
-- Ledger rows **54**, **59** and **96** are PENDING — awaiting pasted content (links cannot
+- Ledger rows **54**, **59**, **96** and **116** are PENDING — awaiting pasted content (links cannot
   be opened). Row 59 needs a §0 review before any "decode and embed" interpretation.
 - New external claims/links/screenshots → append a row to `docs/RUMOR_LEDGER.md` with a
   close category (ADOPT / DEDUPE / DEFER / GOSSIP / REFERENCE / POLICY). If the source

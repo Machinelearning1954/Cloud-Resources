@@ -1398,9 +1398,21 @@ binding.)
   through a patrol car or a passer-by (nothing stops it), and anything on a phone.
 - **Close:** DEDUPE + POLICY + ADOPT.
 
+## Row 116 — User directive: a Google document link, "Integrate this in."
+
+- **Class:** PENDING
+- **Received (2026-12-11, verbatim):** "https://docs.google.com/document/u/0/d/1j0whtyVLzsazbRvHaQ_vdmCDbzbkc_vjQSLuYeahlHE/mobilebasic
+  Integrate this in."
+- **Status.** The document could not be read. The Drive connector answered "not found" (the document is not
+  in the user's Drive or not shared with their account), and the session's network settings do not allow the
+  document host directly. Nothing is known about its contents. The user was asked to paste the text, or to
+  open it once while signed in so it is shared with their account.
+- **Close:** PENDING. The four walls apply to whatever it holds.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
+- **Row 116** — Google document link, awaiting pasted text or access.
 - **Row 96** — reel link, awaiting a description or a screenshot.
 - **Row 99** — a district-lens map is an open idea; the user picks the game and district set.
 - **Row 98** — a first-person view is an open idea for the user to decide; nothing from the reel is taken.
