@@ -1438,6 +1438,23 @@ binding.)
   the widest camera angle, where someone leaving might still be in view. Not seen on a phone.
 - **Close:** DEDUPE + ADOPT.
 
+## Row 119 — User directive: "Add 8 dimensionsal shots"
+
+- **Class:** ADOPT
+- **Reading.** "8D" is not a graphics term (row 91 read it as sound). With "shots" it is read as eight camera
+  shots; the user was told so.
+- **ADOPT:** three camera shots added to the five of row 101, eight in all, cycled with C or the View button:
+  Street level (almost head height), Skyline (a long diagonal over the roofs) and Block map (straight down on
+  most of the block).
+- **Measured, headless:** Street level 61 draw calls and 59,400 triangles; Skyline 129 and 92,000; Block map 134
+  and 96,400, against the contract's 220 and 120,000.
+- **Checked:** the eight shots cycle and return to Follow with no page errors; a screenshot of each new shot
+  looked at; build check, 30 of 30 rule tests, 37 of 37 browser checks, 21 of 21 lock checks, doctor, red-team
+  scan.
+- **Not checked:** play in the Street level shot, where a roof or a palm in the foreground can hide the runner
+  and the patrols; anything on a phone.
+- **Close:** ADOPT.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.

@@ -2638,13 +2638,16 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     const m = Math.hypot(x, y); return m > 1 ? { x: x / m, y: y / m } : { x, y };
   }
   function say(msg) { lastToast = msg; $("toast").textContent = msg; toastUntil = S.t + 4.5; }
-  // five camera angles, cycled with C (or the View button on a phone). Each sets the tilt and how much street is in view.
+  // eight camera shots, cycled with C (or the View button on a phone). Each sets the tilt and how much street is in view.
   const ANGLES = [
     { name: "Follow", pitch: NH.PITCH, half: 13 },                 // the default: behind and above the carrier
     { name: "Low chase", pitch: 30 * Math.PI / 180, half: 9 },     // nearly level, close, the street looks long
     { name: "Top down", pitch: 86 * Math.PI / 180, half: 18 },     // straight down, for routes and the drop point
     { name: "Wide", pitch: NH.PITCH, half: 26 },                   // pulled back to see the patrols around you
-    { name: "Close", pitch: 70 * Math.PI / 180, half: 6 }          // tight over the shoulder, for the vision cones
+    { name: "Close", pitch: 70 * Math.PI / 180, half: 6 },         // tight over the shoulder, for the vision cones
+    { name: "Street level", pitch: 16 * Math.PI / 180, half: 6 },  // almost at head height, looking up the street
+    { name: "Skyline", pitch: 44 * Math.PI / 180, half: 20 },      // a long diagonal view over the roofs
+    { name: "Block map", pitch: 88 * Math.PI / 180, half: 34 }     // straight down on most of the block, to plan a whole run
   ];
   let angle = 0;
   function setAngle(i) { angle = ((i % ANGLES.length) + ANGLES.length) % ANGLES.length; cam.pitch = ANGLES[angle].pitch; cam.half = ANGLES[angle].half; say("View: " + ANGLES[angle].name); }
@@ -2772,7 +2775,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       <p class="sub">A one-block prototype for Neon Harbor: Kingston, drawn in real-time 3D. Not the game.</p>
       <p>Doors open at 7:00 PM. Carry <b>5 speaker crates</b> from Keelwright Boatworks to Zinc Roof Soundhall.</p>
       <ul><li>Patrols only care while you are <b>carrying</b>.</li><li>Put the crate down to walk past clean, then come back for it.</li><li>Buildings block their view.</li></ul>
-      <p class="sub">Phone: drag anywhere to move, tap Drop, tap View for another camera angle. Keyboard: arrows or WASD, Space to drop or pick up, P pause (values can be tuned from there), M sound, C camera angle, G glasses view.</p>
+      <p class="sub">Phone: drag anywhere to move, tap Drop, tap View for another of the eight camera shots. Keyboard: arrows or WASD, Space to drop or pick up, P pause (values can be tuned from there), M sound, C camera shot, G glasses view.</p>
       <div class="row">${btn("go", "Start")}${btn("who", "Play as: " + sim.CAST[[0, SECOND, THIRD][hero]].name.split(" ")[0], true)}${btn("cast", "Cast", true)}</div>${saved}`;
     else if (scn === "figures") { box.innerHTML = ""; say("Tap or press any key to go back"); return; }
     else if (scn === "tune") box.innerHTML = `<h1>Tune</h1><p class="sub">A slider for every value in the rules' tuning table. Changes apply at once. Changing any value marks this run, as a code does: it will not count as a win.</p>
