@@ -1424,6 +1424,20 @@ binding.)
   pickup or a parked prop. Nothing was seen on a phone.
 - **Close:** ADOPT.
 
+## Row 118 — User directive: "Get me passed gta 6"
+
+- **Class:** DEDUPE (row 88) + ADOPT (a crowd routine)
+- **POLICY, unchanged:** no comparison claim (rule 8). One original, checked change instead.
+- **ADOPT:** passers-by go home one by one as night falls (`gone` on each passer-by in `src/sim.js`: from 60% of
+  the clock, one more every 5%; the first two stay out to the end). In the view a passer-by who has gone home
+  leaves the picture only when more than 300 px from the player, so nobody vanishes in front of them. Traffic
+  no longer brakes for someone who has left. Passers-by remain decoration: patrols and heat do not use them.
+- **Checked:** build check, 30 of 30 rule tests (one new), 37 of 37 browser checks (one new), 21 of 21 lock
+  checks, doctor, red-team scan.
+- **Not checked:** no screenshot was taken of the emptier night street, and 300 px was not measured against
+  the widest camera angle, where someone leaving might still be in view. Not seen on a phone.
+- **Close:** DEDUPE + ADOPT.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.

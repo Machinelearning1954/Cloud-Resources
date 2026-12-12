@@ -242,6 +242,15 @@ test("one sighting while carrying spoils an unseen run for good", () => {
   assert.equal(S.seen, false); assert.equal(S.spotted, true, "still spoiled after the sight line is broken");
 });
 
+test("passers-by go home one by one as night falls; two stay out to the end", () => {
+  const S = sim.create(); sim.step(S, STILL);
+  const out = () => S.peds.filter((q) => !q.gone).length, at = (f) => { S.t = tune.clockSeconds * f; sim.step(S, STILL); return out(); };
+  const all = S.peds.length; assert.ok(all >= 3, "there is a crowd to thin");
+  assert.equal(at(0.3), all, "afternoon: everyone is out");
+  const dusk = at(0.72); assert.ok(dusk < all && dusk > 2, `dusk: some have gone (${dusk} of ${all})`);
+  assert.equal(at(0.99), 2, "just before seven: two are left");
+});
+
 let failed = 0;
 for (const [ok, name, why] of results) { console.log(`  ${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : " — " + why}`); failed += !ok; }
 console.log(`\nRule tests: ${results.length - failed} passed, ${failed} failed (of ${results.length}).`);

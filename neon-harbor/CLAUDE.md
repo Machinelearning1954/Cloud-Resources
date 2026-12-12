@@ -63,7 +63,7 @@ files that claim to be the original — that is fabrication.
    crew/radio references, a swapped third-party library). When you add a checker
    rule, add an attack for it there.
    If `prototypes/kingston-3d/` changed: `node build.js`, then the three Node tests in
-   its `test/` folder, then `node dev/check.js` (36 browser checks; needs Playwright). If
+   its `test/` folder, then `node dev/check.js` (37 browser checks; needs Playwright). If
    `main.js`, `save.js` or `lock.js` changed, also `node dev/lock-check.js` (21 checks).
    If `world.js`, `people.js`, `props.js` or `lighting.js` changed, copy it over
    `dev/baseline/` once the change is in: `node build.js --check` fails while they differ.
@@ -126,7 +126,7 @@ when the requests in those rows asked for the opposite.
 `prototypes/kingston-3d/brief.md` is the full description and `evidence/checklist.md` says
 what was checked and how. Since ledger row 86 it has gained:
 
-- **Rules** (`src/sim.js`, 29 rule tests): a grace period before heat climbs, three heat
+- **Rules** (`src/sim.js`, 30 rule tests): a grace period before heat climbs, three heat
   tiers, hunting at normal speed, a disguise rule with clotheslines, three hidden dub
   plates and an unseen-run note.
 - **Two more runners**, Tavian 'Leaf' Wedderburn and Kadeen 'Sorrel' Brissett (both fictional;

@@ -233,8 +233,9 @@
     PLATES.forEach(([x, y], i) => { if (!S.plates[i] && Math.hypot(p.x - x, p.y - y) < 22) { S.plates[i] = true; S.events.push({ type: "plate", count: S.plates.filter(Boolean).length }); } });
     const tier = heatTier(S); if (tier !== S.tier) { S.events.push({ type: "tier", tier, up: tier > S.tier }); S.tier = tier; }
 
-    // passers-by: decoration only
+    // passers-by: decoration only. As night falls they go home one by one (the first two stay out), so the street empties toward seven
     for (const q of S.peds) {
+      q.gone = q.id >= 2 && S.t / tune.clockSeconds > 0.6 + 0.05 * (q.id - 2);
       const d = Math.hypot(q.tx - q.x, q.ty - q.y);
       if (d < 3) { const l = LAMPS[Math.floor(rnd(S) * 9)], m = LAMPS[Math.floor(rnd(S) * 9)];
         if (rnd(S) < 0.5) { q.tx = l[0] + 28; q.ty = q.y; } else { q.ty = m[1] + 28; q.tx = q.x; } q.moving = false; }

@@ -119,7 +119,7 @@
     for (const c of traffic) {
       const [bx, by, ba] = trafficAt(c, c.d), ax = bx + Math.cos(ba) * 34, ay = by + Math.sin(ba) * 34;
       const near = (q) => Math.hypot(q.x - ax, q.y - ay) < 36 || Math.hypot(q.x - bx, q.y - by) < 30;   // someone in front of the bonnet, or right at the pickup
-      const ped = c.pass <= 0 && S.peds.some(near);                                                   // a passer-by in the way: wait a little, then ease past (some stand a long time)
+      const ped = c.pass <= 0 && S.peds.some((q, i) => peds[i].group.visible && near(q));                                                   // a passer-by in the way: wait a little, then ease past (some stand a long time)
       if (dt > 0) { c.wait = ped ? c.wait + dt : 0; c.pass = Math.max(0, c.pass - dt); if (c.wait > 2.5) { c.wait = 0; c.pass = 3; } }
       c.braking = near(S.player) || S.patrols.some(near) || (ped && c.pass <= 0);                     // it always waits for the player and for patrols
       c.lights.set(NH.tod(sim.clamp(S.t / tune.clockSeconds, 0, 1)).night);
@@ -214,7 +214,10 @@
     NH.put(player.group, p.x, p.y, 0); NH.face(player.group, p.ang);
     player.update(dt, { moving: playing && p.moving, carrying: S.carrying, walk: p.walk });
     carried.visible = S.carrying;
-    S.peds.forEach((q, i) => { const v = peds[i]; NH.put(v.group, q.x, q.y, 0); NH.face(v.group, q.ang); v.update(dt, { moving: playing && !!q.moving, carrying: false, walk: q.walk * 1.6 }); });
+    S.peds.forEach((q, i) => { const v = peds[i];
+      // someone who has gone home leaves the picture only once out of the player's sight, never in front of them
+      if (!q.gone) v.group.visible = true; else if (v.group.visible && Math.hypot(q.x - p.x, q.y - p.y) > 300) v.group.visible = false;
+      NH.put(v.group, q.x, q.y, 0); NH.face(v.group, q.ang); v.update(dt, { moving: playing && !!q.moving, carrying: false, walk: q.walk * 1.6 }); });
     for (const n of npcs) n.update(dt, { moving: false, carrying: false, walk: 0 });
     while (patrolViews.length < S.patrols.length) patrolViews.push(patrolView(S.patrols[patrolViews.length]));
     patrolViews.forEach((v, i) => {
@@ -461,6 +464,7 @@
     choose(i) { choose(i); }, get hero() { return hero; },  // pick runner 0, 1 or 2; which one is picked
     get cones() { return patrolViews.map((v) => +v.cone.mesh.scale.x.toFixed(3)); },   // how far each drawn vision cone reaches, as a multiple of seeRange
     get feet() { return feet ? feet.count : 0; },
+    get crowd() { return peds.filter((v) => v.group.visible).length; },
     get traffic() { return traffic.map((c) => ({ x: +c.x.toFixed(1), y: +c.y.toFixed(1), d: +c.d.toFixed(1), braking: c.braking })); },
     tuneDefaults: DEFAULTS,
     get glasses() { return glasses; }, setGlasses(on) { setGlasses(on); },

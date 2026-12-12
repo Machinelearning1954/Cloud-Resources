@@ -123,6 +123,10 @@ const ok = (name, pass, detail) => { results.push([!!pass, name, detail]); };
     const pat = s.patrols[0], c2 = g.traffic[0]; pat.x = c2.x + 40; pat.y = c2.y; g.render(0.016); const forPatrol = g.traffic[0].braking;
     return { n: a.length, moved: b.every((q, i) => q.d > a[i].d + 100), d0, heldD: held.d, braking: held.braking, freedD: freed.d, freeBraking: freed.braking, forPatrol }; });
   ok("three civilian pickups drive the streets, brake for the player and for a patrol ahead, and move off again", cars.n === 3 && cars.moved && cars.braking && cars.heldD === cars.d0 && !cars.freeBraking && cars.freedD > cars.heldD + 30 && cars.forPatrol, JSON.stringify(cars));
+  const crowd = await p.evaluate(() => { const g = window.game; g.start(); g.step(2); g.render(0.016); const day = g.crowd, s = g.state;
+    s.player.x = 240; s.player.y = 1425; s.t = NH.sim.config.clockSeconds.value * 0.97; s.heat = 0; g.step(2); g.render(0.016);
+    return { day, total: s.peds.length, night: g.crowd, gone: s.peds.filter((q) => q.gone).length, near: s.peds.filter((q) => q.gone && Math.hypot(q.x - 240, q.y - 1425) <= 300).length }; });
+  ok("the crowd thins at night, and nobody vanishes close to the player", crowd.day === crowd.total && crowd.gone === crowd.total - 2 && crowd.night === crowd.total - crowd.gone + crowd.near, JSON.stringify(crowd));
   ok("no errors while checking the added rules and senses", errors.length === 0, errors.join(" | ")); await cx.close();
 
   // 5. other screen shapes: folded cover screen, unfolded inner screen, landscape
