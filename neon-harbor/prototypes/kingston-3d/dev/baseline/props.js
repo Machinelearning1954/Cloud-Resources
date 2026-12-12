@@ -31,6 +31,8 @@
      NH.props.puddles(list)              -> { mesh, set(k) }   k = 0..1 (night). Shallow puddles on the road: list = [[x, z, halfLength,
                                             halfWidth, turn], ...] in world metres. Each is a dark wet patch with a pale sheen of sky by
                                             day; by night the sheen takes the lamps' colour. One mesh, 1 draw call
+     NH.props.headlights()               -> { mesh, set(k) }   k = 0..1 (night). Two headlight pools ahead of a pickup and a red glow behind
+                                            it, as flat glow on the road; add mesh to the pickup. 1 draw call, hidden by day
      NH.props.skiff(colorHex)            -> THREE.Object3D   (open boat, 5.4 m hull plus a small outboard, bow toward +X, origin at waterline)
      NH.props.lampPost()                 -> { group, setGlow(k) }   k = 0..1; post at the origin, an arm reaching NH.LAMP_ARM along +X,
                                             the lamp head about 6 m up at the arm's end, and a soft pool of light on the ground under the head
@@ -554,6 +556,12 @@
       const g = new THREE.Group(), sheenMat = mats().glow(), sheen = glowMesh(finish(s, -1, true), sheenMat), darkMat = mats().glow(); g.add(glowMesh(finish(b, -1, true), darkMat), sheen); g.userData.overlay = true;
       const DAY = new THREE.Color(0.2, 0.3, 0.42), NIGHT = new THREE.Color(0.55, 0.2, 0.03);
       return { mesh: g, set(k) { sheenMat.color.copy(DAY).lerp(NIGHT, k); darkMat.opacity = 1 - 0.75 * k; } }; },   // under a sodium lamp a dark patch turns the light olive, so the wet patch fades at night and the warm sheen carries it
+    headlights() {
+      const geo = once("pickupLights", () => { const b = bag(), HEAD = [1, 0.93, 0.75], TAIL = [1, 0.15, 0.1];
+        glow(b, 6.6, 0.05, 0, 4.0, 2.2, light(HEAD, 0.08)); for (const s of [-1, 1]) glow(b, 4.4, 0.052, s * 0.6, 2.0, 0.9, light(HEAD, 0.12), s * 0.06);
+        glow(b, -3.4, 0.05, 0, 1.4, 1.5, light(TAIL, 0.1)); return finish(b, -1, true); });
+      const mat = mats().glow(), m = glowMesh(geo, mat); mat.color.setScalar(0); m.visible = false;
+      return { mesh: m, set(k) { mat.color.setScalar(k); m.visible = k > 0.004; } }; },
     wet(list) { // each streak: a long faint sodium smear and a shorter, warmer core nearer the lamp
       const b = bag(); for (const [x, z] of list) { glow(b, x, 0.047, z + 3.6, 0.95, 5.0, light([1, 0.5, 0.16], 0.1)); glow(b, x, 0.049, z + 2.0, 0.45, 2.3, light([1, 0.7, 0.4], 0.12)); }
       const mat = mats().glow(), m = glowMesh(finish(b, -1, true), mat); mat.color.setScalar(0); m.visible = false;

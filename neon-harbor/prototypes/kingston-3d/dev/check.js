@@ -120,8 +120,9 @@ const ok = (name, pass, detail) => { results.push([!!pass, name, detail]); };
     const s = g.state, c = b[0], tick = (n) => { for (let i = 0; i < n; i++) { g.step(1); g.render(0.016); } };   // one draw a step, as in real play
     s.player.x = c.x + 40; s.player.y = c.y; tick(1); const d0 = g.traffic[0].d; tick(60); const held = g.traffic[0];
     s.player.x = 240; s.player.y = 1425; tick(60); const freed = g.traffic[0];
-    return { n: a.length, moved: b.every((q, i) => q.d > a[i].d + 100), d0, heldD: held.d, braking: held.braking, freedD: freed.d, freeBraking: freed.braking }; });
-  ok("three civilian pickups drive the streets, brake for the player ahead and move off again", cars.n === 3 && cars.moved && cars.braking && cars.heldD === cars.d0 && !cars.freeBraking && cars.freedD > cars.heldD + 30, JSON.stringify(cars));
+    const pat = s.patrols[0], c2 = g.traffic[0]; pat.x = c2.x + 40; pat.y = c2.y; g.render(0.016); const forPatrol = g.traffic[0].braking;
+    return { n: a.length, moved: b.every((q, i) => q.d > a[i].d + 100), d0, heldD: held.d, braking: held.braking, freedD: freed.d, freeBraking: freed.braking, forPatrol }; });
+  ok("three civilian pickups drive the streets, brake for the player and for a patrol ahead, and move off again", cars.n === 3 && cars.moved && cars.braking && cars.heldD === cars.d0 && !cars.freeBraking && cars.freedD > cars.heldD + 30 && cars.forPatrol, JSON.stringify(cars));
   ok("no errors while checking the added rules and senses", errors.length === 0, errors.join(" | ")); await cx.close();
 
   // 5. other screen shapes: folded cover screen, unfolded inner screen, landscape

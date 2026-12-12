@@ -1409,6 +1409,21 @@ binding.)
   open it once while signed in so it is shared with their account.
 - **Close:** PENDING. The four walls apply to whatever it holds.
 
+## Row 117 — User directive: "Add what I am missing" (traffic gaps from row 115)
+
+- **Class:** ADOPT
+- **Change (2026-12-12):** the traffic pickups now (1) brake for patrols and passers-by as well as the player,
+  and (2) carry headlight pools and a red tail glow at night (`NH.props.headlights`). A passer-by standing in
+  the lane would have held a pickup for good, so a pickup waits 2.5 seconds for someone on foot and then eases
+  past; it always waits for the player and for patrols. Two start points were moved off a patrol's and a
+  passer-by's starting spot.
+- **Checked:** build check, 29 of 29 rule tests, 36 of 36 browser checks (the traffic check now also covers
+  braking for a patrol), 21 of 21 lock checks, doctor, red-team scan.
+- **Not confirmed:** how the headlights look. The one night screenshot showed the pickup with its lights
+  pointing out of frame and the tail glow lost under a street lamp. A pickup can still pass through another
+  pickup or a parked prop. Nothing was seen on a phone.
+- **Close:** ADOPT.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.

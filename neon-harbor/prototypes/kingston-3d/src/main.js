@@ -109,16 +109,20 @@
   // traffic: three civilian pickups driving the street loops, scenery only (the rules and the patrols do not see them).
   // They keep to the left, as Jamaica drives, and brake for the player instead of driving through them.
   const LOOPS = [[[340, 420], [860, 420], [860, 940], [340, 940]], [[860, 940], [860, 1340], [340, 1340], [340, 940]]];
-  const traffic = [[0, 0], [1, 500], [0, 1040]].map(([loop, start], i) => { const v = NH.props.pickup(i + 1), pts = LOOPS[loop]; scene.add(v);
-    return { v, pts, start, d: start, len: pts.reduce((n, p, k) => n + Math.hypot(pts[(k + 1) % pts.length][0] - p[0], pts[(k + 1) % pts.length][1] - p[1]), 0), x: 0, y: 0, ang: 0, braking: false }; });
+  const traffic = [[0, 0], [1, 700], [0, 1200]].map(([loop, start], i) => { const v = NH.props.pickup(i + 1), pts = LOOPS[loop], lights = NH.props.headlights(); v.add(lights.mesh); scene.add(v);
+    return { v, lights, pts, start, d: start, len: pts.reduce((n, p, k) => n + Math.hypot(pts[(k + 1) % pts.length][0] - p[0], pts[(k + 1) % pts.length][1] - p[1]), 0), x: 0, y: 0, ang: 0, braking: false, wait: 0, pass: 0 }; });
   let trafficT = 0;
   function trafficAt(c, d) { let r = ((d % c.len) + c.len) % c.len; for (let k = 0; k < c.pts.length; k++) { const a = c.pts[k], b = c.pts[(k + 1) % c.pts.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (r <= l) { const ang = Math.atan2(b[1] - a[1], b[0] - a[0]); return [a[0] + (b[0] - a[0]) * r / l + Math.sin(ang) * 13, a[1] + (b[1] - a[1]) * r / l - Math.cos(ang) * 13, ang]; } r -= l; } return [c.pts[0][0], c.pts[0][1], 0]; }
   function syncTraffic() {
-    const dt = S.t - trafficT; trafficT = S.t; if (dt < 0) for (const c of traffic) c.d = c.start;   // a new run puts them back
+    const dt = S.t - trafficT; trafficT = S.t; if (dt < 0) for (const c of traffic) { c.d = c.start; c.wait = c.pass = 0; }   // a new run puts them back
     for (const c of traffic) {
       const [bx, by, ba] = trafficAt(c, c.d), ax = bx + Math.cos(ba) * 34, ay = by + Math.sin(ba) * 34;
-      c.braking = Math.hypot(S.player.x - ax, S.player.y - ay) < 36 || Math.hypot(S.player.x - bx, S.player.y - by) < 30;
+      const near = (q) => Math.hypot(q.x - ax, q.y - ay) < 36 || Math.hypot(q.x - bx, q.y - by) < 30;   // someone in front of the bonnet, or right at the pickup
+      const ped = c.pass <= 0 && S.peds.some(near);                                                   // a passer-by in the way: wait a little, then ease past (some stand a long time)
+      if (dt > 0) { c.wait = ped ? c.wait + dt : 0; c.pass = Math.max(0, c.pass - dt); if (c.wait > 2.5) { c.wait = 0; c.pass = 3; } }
+      c.braking = near(S.player) || S.patrols.some(near) || (ped && c.pass <= 0);                     // it always waits for the player and for patrols
+      c.lights.set(NH.tod(sim.clamp(S.t / tune.clockSeconds, 0, 1)).night);
       if (!c.braking && dt > 0) c.d += 62 * dt;   // S.t is game time: it stands still while paused, so no cap is needed
       const [x, y, ang] = trafficAt(c, c.d); c.x = x; c.y = y; c.ang = ang; NH.put(c.v, x, y, 0); NH.face(c.v, ang);
     }

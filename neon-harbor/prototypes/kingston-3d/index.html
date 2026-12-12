@@ -1461,6 +1461,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
      NH.props.puddles(list)              -> { mesh, set(k) }   k = 0..1 (night). Shallow puddles on the road: list = [[x, z, halfLength,
                                             halfWidth, turn], ...] in world metres. Each is a dark wet patch with a pale sheen of sky by
                                             day; by night the sheen takes the lamps' colour. One mesh, 1 draw call
+     NH.props.headlights()               -> { mesh, set(k) }   k = 0..1 (night). Two headlight pools ahead of a pickup and a red glow behind
+                                            it, as flat glow on the road; add mesh to the pickup. 1 draw call, hidden by day
      NH.props.skiff(colorHex)            -> THREE.Object3D   (open boat, 5.4 m hull plus a small outboard, bow toward +X, origin at waterline)
      NH.props.lampPost()                 -> { group, setGlow(k) }   k = 0..1; post at the origin, an arm reaching NH.LAMP_ARM along +X,
                                             the lamp head about 6 m up at the arm's end, and a soft pool of light on the ground under the head
@@ -1984,6 +1986,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const g = new THREE.Group(), sheenMat = mats().glow(), sheen = glowMesh(finish(s, -1, true), sheenMat), darkMat = mats().glow(); g.add(glowMesh(finish(b, -1, true), darkMat), sheen); g.userData.overlay = true;
       const DAY = new THREE.Color(0.2, 0.3, 0.42), NIGHT = new THREE.Color(0.55, 0.2, 0.03);
       return { mesh: g, set(k) { sheenMat.color.copy(DAY).lerp(NIGHT, k); darkMat.opacity = 1 - 0.75 * k; } }; },   // under a sodium lamp a dark patch turns the light olive, so the wet patch fades at night and the warm sheen carries it
+    headlights() {
+      const geo = once("pickupLights", () => { const b = bag(), HEAD = [1, 0.93, 0.75], TAIL = [1, 0.15, 0.1];
+        glow(b, 6.6, 0.05, 0, 4.0, 2.2, light(HEAD, 0.08)); for (const s of [-1, 1]) glow(b, 4.4, 0.052, s * 0.6, 2.0, 0.9, light(HEAD, 0.12), s * 0.06);
+        glow(b, -3.4, 0.05, 0, 1.4, 1.5, light(TAIL, 0.1)); return finish(b, -1, true); });
+      const mat = mats().glow(), m = glowMesh(geo, mat); mat.color.setScalar(0); m.visible = false;
+      return { mesh: m, set(k) { mat.color.setScalar(k); m.visible = k > 0.004; } }; },
     wet(list) { // each streak: a long faint sodium smear and a shorter, warmer core nearer the lamp
       const b = bag(); for (const [x, z] of list) { glow(b, x, 0.047, z + 3.6, 0.95, 5.0, light([1, 0.5, 0.16], 0.1)); glow(b, x, 0.049, z + 2.0, 0.45, 2.3, light([1, 0.7, 0.4], 0.12)); }
       const mat = mats().glow(), m = glowMesh(finish(b, -1, true), mat); mat.color.setScalar(0); m.visible = false;
@@ -2490,16 +2498,20 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // traffic: three civilian pickups driving the street loops, scenery only (the rules and the patrols do not see them).
   // They keep to the left, as Jamaica drives, and brake for the player instead of driving through them.
   const LOOPS = [[[340, 420], [860, 420], [860, 940], [340, 940]], [[860, 940], [860, 1340], [340, 1340], [340, 940]]];
-  const traffic = [[0, 0], [1, 500], [0, 1040]].map(([loop, start], i) => { const v = NH.props.pickup(i + 1), pts = LOOPS[loop]; scene.add(v);
-    return { v, pts, start, d: start, len: pts.reduce((n, p, k) => n + Math.hypot(pts[(k + 1) % pts.length][0] - p[0], pts[(k + 1) % pts.length][1] - p[1]), 0), x: 0, y: 0, ang: 0, braking: false }; });
+  const traffic = [[0, 0], [1, 700], [0, 1200]].map(([loop, start], i) => { const v = NH.props.pickup(i + 1), pts = LOOPS[loop], lights = NH.props.headlights(); v.add(lights.mesh); scene.add(v);
+    return { v, lights, pts, start, d: start, len: pts.reduce((n, p, k) => n + Math.hypot(pts[(k + 1) % pts.length][0] - p[0], pts[(k + 1) % pts.length][1] - p[1]), 0), x: 0, y: 0, ang: 0, braking: false, wait: 0, pass: 0 }; });
   let trafficT = 0;
   function trafficAt(c, d) { let r = ((d % c.len) + c.len) % c.len; for (let k = 0; k < c.pts.length; k++) { const a = c.pts[k], b = c.pts[(k + 1) % c.pts.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (r <= l) { const ang = Math.atan2(b[1] - a[1], b[0] - a[0]); return [a[0] + (b[0] - a[0]) * r / l + Math.sin(ang) * 13, a[1] + (b[1] - a[1]) * r / l - Math.cos(ang) * 13, ang]; } r -= l; } return [c.pts[0][0], c.pts[0][1], 0]; }
   function syncTraffic() {
-    const dt = S.t - trafficT; trafficT = S.t; if (dt < 0) for (const c of traffic) c.d = c.start;   // a new run puts them back
+    const dt = S.t - trafficT; trafficT = S.t; if (dt < 0) for (const c of traffic) { c.d = c.start; c.wait = c.pass = 0; }   // a new run puts them back
     for (const c of traffic) {
       const [bx, by, ba] = trafficAt(c, c.d), ax = bx + Math.cos(ba) * 34, ay = by + Math.sin(ba) * 34;
-      c.braking = Math.hypot(S.player.x - ax, S.player.y - ay) < 36 || Math.hypot(S.player.x - bx, S.player.y - by) < 30;
+      const near = (q) => Math.hypot(q.x - ax, q.y - ay) < 36 || Math.hypot(q.x - bx, q.y - by) < 30;   // someone in front of the bonnet, or right at the pickup
+      const ped = c.pass <= 0 && S.peds.some(near);                                                   // a passer-by in the way: wait a little, then ease past (some stand a long time)
+      if (dt > 0) { c.wait = ped ? c.wait + dt : 0; c.pass = Math.max(0, c.pass - dt); if (c.wait > 2.5) { c.wait = 0; c.pass = 3; } }
+      c.braking = near(S.player) || S.patrols.some(near) || (ped && c.pass <= 0);                     // it always waits for the player and for patrols
+      c.lights.set(NH.tod(sim.clamp(S.t / tune.clockSeconds, 0, 1)).night);
       if (!c.braking && dt > 0) c.d += 62 * dt;   // S.t is game time: it stands still while paused, so no cap is needed
       const [x, y, ang] = trafficAt(c, c.d); c.x = x; c.y = y; c.ang = ang; NH.put(c.v, x, y, 0); NH.face(c.v, ang);
     }
