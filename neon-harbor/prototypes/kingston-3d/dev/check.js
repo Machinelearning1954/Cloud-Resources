@@ -121,8 +121,10 @@ const ok = (name, pass, detail) => { results.push([!!pass, name, detail]); };
     s.player.x = c.x + 40; s.player.y = c.y; tick(1); const d0 = g.traffic[0].d; tick(60); const held = g.traffic[0];
     s.player.x = 240; s.player.y = 1425; tick(60); const freed = g.traffic[0];
     const pat = s.patrols[0], c2 = g.traffic[0]; pat.x = c2.x + 40; pat.y = c2.y; g.render(0.016); const forPatrol = g.traffic[0].braking;
-    return { n: a.length, moved: b.every((q, i) => q.d > a[i].d + 100), d0, heldD: held.d, braking: held.braking, freedD: freed.d, freeBraking: freed.braking, forPatrol }; });
-  ok("three civilian pickups drive the streets, brake for the player and for a patrol ahead, and move off again", cars.n === 3 && cars.moved && cars.braking && cars.heldD === cars.d0 && !cars.freeBraking && cars.freedD > cars.heldD + 30 && cars.forPatrol, JSON.stringify(cars));
+    pat.x = 40; pat.y = 40; let apart = 1e9, stuck = 0; for (let i = 0; i < 3600; i++) { g.step(1); if (i % 6 === 0) { g.render(0.016); const t = g.traffic; if (t.every((q) => q.braking)) stuck++; else stuck = 0;
+      for (let a = 0; a < 3; a++) for (let b2 = a + 1; b2 < 3; b2++) apart = Math.min(apart, Math.hypot(t[a].x - t[b2].x, t[a].y - t[b2].y)); if (s.over) break; } }
+    return { n: a.length, moved: b.every((q, i) => q.d > a[i].d + 100), d0, heldD: held.d, braking: held.braking, freedD: freed.d, freeBraking: freed.braking, forPatrol, apart: Math.round(apart), stuck }; });
+  ok("three civilian pickups drive the streets, brake for the player and for a patrol ahead, move off again, and never overlap or jam in a minute of driving", cars.n === 3 && cars.moved && cars.braking && cars.heldD === cars.d0 && !cars.freeBraking && cars.freedD > cars.heldD + 30 && cars.forPatrol && cars.apart >= 20 && cars.stuck < 50, JSON.stringify(cars));
   const crowd = await p.evaluate(() => { const g = window.game; g.start(); g.step(2); g.render(0.016); const day = g.crowd, s = g.state;
     s.player.x = 240; s.player.y = 1425; s.t = NH.sim.config.clockSeconds.value * 0.97; s.heat = 0; g.step(2); g.render(0.016);
     return { day, total: s.peds.length, night: g.crowd, gone: s.peds.filter((q) => q.gone).length, near: s.peds.filter((q) => q.gone && Math.hypot(q.x - 240, q.y - 1425) <= 300).length }; });

@@ -1455,6 +1455,22 @@ binding.)
   and the patrols; anything on a phone.
 - **Close:** ADOPT.
 
+## Row 120 — User directives: "Use nvidia gpu", "Use top tier technology"
+
+- **Class:** DEDUPE (rows 105, 109) + POLICY (spend) + ADOPT (a traffic fix)
+- **POLICY.** Nothing was rented: no purpose or cap was given, and a rented card makes pictures of the game, it
+  does not change the game. The user was told that a new render would leave out the glow effects (neon, wet
+  road, headlights) and use its own cameras. A move from WebGL to WebGPU was named and not recommended for this
+  prototype: it is a rewrite of the drawing code and is not on every phone yet.
+- **ADOPT:** a pickup now queues behind another pickup ahead of it in the same lane (`syncTraffic`); oncoming
+  pickups are ignored, so two cannot brake for each other for good.
+- **Checked:** the traffic browser check now drives a minute of game time and fails if two pickups come within
+  20 px of each other or all three stand still for five seconds: passes. Build check, 30 of 30 rule tests, 37 of
+  37 browser checks, 21 of 21 lock checks, doctor, red-team scan.
+- **Not shown:** that the queueing ever triggers in that minute (all three drive at one speed, so they close up
+  only when one has braked); a pickup can still pass through a parked prop.
+- **Close:** DEDUPE + POLICY + ADOPT.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.

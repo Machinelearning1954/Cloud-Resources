@@ -2511,7 +2511,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const near = (q) => Math.hypot(q.x - ax, q.y - ay) < 36 || Math.hypot(q.x - bx, q.y - by) < 30;   // someone in front of the bonnet, or right at the pickup
       const ped = c.pass <= 0 && S.peds.some((q, i) => peds[i].group.visible && near(q));                                                   // a passer-by in the way: wait a little, then ease past (some stand a long time)
       if (dt > 0) { c.wait = ped ? c.wait + dt : 0; c.pass = Math.max(0, c.pass - dt); if (c.wait > 2.5) { c.wait = 0; c.pass = 3; } }
-      c.braking = near(S.player) || S.patrols.some(near) || (ped && c.pass <= 0);                     // it always waits for the player and for patrols
+      // another pickup counts only if it is heading the same way: oncoming traffic is in the other lane, and two that braked for each other would never move again
+      const queue = traffic.some((o) => o !== c && Math.cos(o.ang - ba) > 0.5 && Math.hypot(o.x - ax, o.y - ay) < 60 && (o.x - bx) * Math.cos(ba) + (o.y - by) * Math.sin(ba) > 0);
+      c.braking = near(S.player) || S.patrols.some(near) || (ped && c.pass <= 0) || queue;            // it always waits for the player, for patrols and for a pickup ahead
       c.lights.set(NH.tod(sim.clamp(S.t / tune.clockSeconds, 0, 1)).night);
       if (!c.braking && dt > 0) c.d += 62 * dt;   // S.t is game time: it stands still while paused, so no cap is needed
       const [x, y, ang] = trafficAt(c, c.d); c.x = x; c.y = y; c.ang = ang; NH.put(c.v, x, y, 0); NH.face(c.v, ang);
