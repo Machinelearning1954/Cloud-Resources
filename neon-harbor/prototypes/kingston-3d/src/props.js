@@ -558,8 +558,8 @@
       return { mesh: g, set(k) { sheenMat.color.copy(DAY).lerp(NIGHT, k); darkMat.opacity = 1 - 0.75 * k; } }; },   // under a sodium lamp a dark patch turns the light olive, so the wet patch fades at night and the warm sheen carries it
     headlights() {
       const geo = once("pickupLights", () => { const b = bag(), HEAD = [1, 0.93, 0.75], TAIL = [1, 0.15, 0.1];
-        glow(b, 6.6, 0.05, 0, 4.0, 2.2, light(HEAD, 0.08)); for (const s of [-1, 1]) glow(b, 4.4, 0.052, s * 0.6, 2.0, 0.9, light(HEAD, 0.12), s * 0.06);
-        glow(b, -3.4, 0.05, 0, 1.4, 1.5, light(TAIL, 0.1)); return finish(b, -1, true); });
+        glow(b, 6.6, 0.05, 0, 4.0, 2.2, light(HEAD, 0.3)); for (const s of [-1, 1]) glow(b, 4.4, 0.052, s * 0.6, 2.0, 0.9, light(HEAD, 0.5), s * 0.06);
+        glow(b, -3.4, 0.05, 0, 1.4, 1.5, light(TAIL, 0.45)); return finish(b, -1, true); });   // far stronger than the patrol car's pools: these have to read on a road already lit orange by the street lamps
       const mat = mats().glow(), m = glowMesh(geo, mat); mat.color.setScalar(0); m.visible = false;
       return { mesh: m, set(k) { mat.color.setScalar(k); m.visible = k > 0.004; } }; },
     wet(list) { // each streak: a long faint sodium smear and a shorter, warmer core nearer the lamp

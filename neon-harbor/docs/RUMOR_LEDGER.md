@@ -1471,6 +1471,19 @@ binding.)
   only when one has braked); a pickup can still pass through a parked prop.
 - **Close:** DEDUPE + POLICY + ADOPT.
 
+## Row 121 — User directive: "Boost the graphics" (pickup lights, left unconfirmed in row 117)
+
+- **Class:** ADOPT (a correction)
+- **Found:** a clear night screenshot of two moving pickups showed no headlight or tail glow at all. The glow
+  meshes were being drawn, but at the patrol car's strengths (0.08 to 0.12) they were lost on a road already
+  lit orange by the street lamps. Row 117 had recorded the lights as "not confirmed"; they did not work.
+- **Change (2026-12-12):** headlight pools raised to 0.3 and 0.5 and the tail glow to 0.45 (`NH.props.headlights`).
+  Re-shot: one pickup throws light ahead of it, the other shows a red glow behind and headlights in front.
+- **Also seen in that shot:** the street after dark with two passers-by left (row 118), as intended.
+- **Checked:** build check, 30 of 30 rule tests, 37 of 37 browser checks, 21 of 21 lock checks, doctor, red-team
+  scan. Not seen on a phone.
+- **Close:** ADOPT.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
