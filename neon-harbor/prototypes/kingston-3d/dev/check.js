@@ -135,6 +135,11 @@ const ok = (name, pass, detail) => { results.push([!!pass, name, detail]); };
   await p.evaluate(() => { try { localStorage.setItem("nh-runner", "99"); localStorage.setItem("nh-shot", "x"); } catch (e) {} }); await p.reload(); await p.waitForFunction(() => window.game && document.getElementById("who"), null, { timeout: 20000 }).catch(() => {});
   const bad = await p.evaluate(() => ({ hero: window.game.hero, shot: window.game.angle }));
   ok("the chosen runner and camera shot are remembered after a reload, and a damaged value falls back to the defaults", mem.hero === 2 && mem.shot === "Skyline" && mem.label === "Play as: " + mem.third && bad.hero === 0 && bad.shot === "Follow", JSON.stringify({ mem, bad }));
+  await p.evaluate(() => { try { localStorage.clear(); } catch (e) {} }); await p.reload(); await p.waitForFunction(() => window.game && document.getElementById("dist"), null, { timeout: 20000 }).catch(() => {});
+  const dm = await p.evaluate(() => { document.getElementById("dist").click(); const tiles = () => [...document.querySelectorAll("#tiles .tile")].map((t) => [t.querySelector("b").textContent, t.querySelector("span").textContent, t.classList.contains("none")]);
+    const a = tiles(); document.querySelector('[data-lens="2"]').click(); const b = tiles(), legend = document.getElementById("legend").textContent; document.getElementById("back").click();
+    return { n: NH.DISTRICTS.length, a, b, legend, scene: window.game.scene, sum: NH.DISTRICTS.reduce((s, d) => s + d.venues, 0), crew: NH.DISTRICTS.reduce((s, d) => s + d.crew, 0) }; });
+  ok("the Districts card shows all seven districts from the registries and a lens changes the counts", dm.n === 7 && dm.a.length === 7 && dm.sum === 29 && dm.crew === 10 && dm.a[0][0] === "Kingston" && /^21 venues$/.test(dm.a[0][1]) && /^8 crew members$/.test(dm.b[0][1]) && dm.b.filter((t) => t[2]).length === 5 && /Crew/.test(dm.legend) && dm.scene === "title", JSON.stringify(dm));
   ok("no errors while checking the added rules and senses", errors.length === 0, errors.join(" | ")); await cx.close();
 
   // 5. other screen shapes: folded cover screen, unfolded inner screen, landscape

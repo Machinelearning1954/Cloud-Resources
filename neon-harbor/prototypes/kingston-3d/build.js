@@ -24,7 +24,13 @@ for (const [sum, name] of want) { // the vendored library must be exactly the pi
 const parts = [["vendor/three.min.js (three.js r160, MIT)", here("vendor", "three.min.js")], ["src/sim.js", here("src", "sim.js")], ["src/contract.js", here("src", "contract.js")]]
   .concat(MODULES.map((m) => [`src/${m}.js`, solo && m !== solo ? here("dev", "baseline", `${m}.js`) : here("src", `${m}.js`)]))
   .concat([["src/lock.js", here("src", "lock.js")], ["src/save.js", here("src", "save.js")], ["src/main.js", here("src", "main.js")]]);
-const scripts = parts.map(([label, file]) => {
+// the district map's numbers are counted from the project's registries at build time, so the page cannot drift from them
+const reg = (n) => JSON.parse(fs.readFileSync(here("..", "..", "data", "registries", n), "utf8"));
+const amen = reg("amenities.json").amenities, crew = reg("crews.json").crews;
+const DISTRICTS = reg("districts.json").districts.map((d) => ({ id: d.id, name: d.name, character: d.character,
+  venues: amen.filter((a) => a.district === d.id).length, kinds: new Set(amen.filter((a) => a.district === d.id).map((a) => a.category)).size, crew: crew.filter((c) => c.district === d.id).length }));
+const districtScript = `<script>/* counted from data/registries by build.js */\nwindow.NH = window.NH || {}; window.NH.DISTRICTS = ${JSON.stringify(DISTRICTS).replace(/</g, "\\u003c")};\n</script>`;
+const scripts = districtScript + "\n" + parts.map(([label, file]) => {
   const code = fs.readFileSync(file, "utf8");
   if (/<\/script/i.test(code)) { console.error(`${label} contains a closing script tag and cannot be inlined`); process.exit(1); }
   return `<script>/* ${label} */\n${code}\n</script>`;

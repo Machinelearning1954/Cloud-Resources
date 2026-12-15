@@ -371,7 +371,7 @@
     $("depth").hidden = quality < 1 || scn === "figures";   // the blur costs a little: a slow device gives it up first, and the cast screen stays sharp
     const playing = scn === "play", figures = scn === "figures";
     $("toast").classList.toggle("low", !playing); $("toast").hidden = !lastToast || !(playing || figures);
-    $("hud").hidden = scn === "title" || figures; $("drop").hidden = !playing; $("view").hidden = !playing; $("specs").hidden = !playing;
+    $("hud").hidden = scn === "title" || scn === "districts" || figures; $("drop").hidden = !playing; $("view").hidden = !playing; $("specs").hidden = !playing;
     const mins = Math.floor(sim.clamp(S.t / tune.clockSeconds, 0, 1) * 180);
     $("clock").textContent = `${4 + Math.floor(mins / 60)}:${String(mins % 60).padStart(2, "0")}`;
     $("crates").textContent = `${S.delivered}/${tune.cratesToWin}`;
@@ -390,8 +390,14 @@
       <p>Doors open at 7:00 PM. Carry <b>5 speaker crates</b> from Keelwright Boatworks to Zinc Roof Soundhall.</p>
       <ul><li>Patrols only care while you are <b>carrying</b>.</li><li>Put the crate down to walk past clean, then come back for it.</li><li>Buildings block their view.</li></ul>
       <p class="sub">Phone: drag anywhere to move, tap Drop, tap View for another of the eight camera shots. Keyboard: arrows or WASD, Space to drop or pick up, P pause (values can be tuned from there), M sound, C camera shot, G glasses view.</p>
-      <div class="row">${btn("go", "Start")}${btn("who", "Play as: " + sim.CAST[[0, SECOND, THIRD][hero]].name.split(" ")[0], true)}${btn("cast", "Cast", true)}</div>${saved}`;
+      <div class="row">${btn("go", "Start")}${btn("who", "Play as: " + sim.CAST[[0, SECOND, THIRD][hero]].name.split(" ")[0], true)}${btn("cast", "Cast", true)}${btn("dist", "Districts", true)}</div>${saved}`;
     else if (scn === "figures") { box.innerHTML = ""; say("Tap or press any key to go back"); return; }
+    else if (scn === "districts") { const L = LENSES[lens], max = Math.max(1, ...NH.DISTRICTS.map((d) => d[L.key])), top = NH.DISTRICTS.filter((d) => d[L.key] > 0).sort((a, b) => b[L.key] - a[L.key]).slice(0, 3);
+      box.innerHTML = `<h1>Districts</h1><p class="sub">The seven districts planned for Neon Harbor, counted from the project's own registries. Only one block of Kingston is playable here.</p>
+      <div class="row" id="lenses">${LENSES.map((x, i) => `<button class="big${i === lens ? "" : " alt"}" type="button" data-lens="${i}" aria-pressed="${i === lens}">${x.name}</button>`).join("")}</div>
+      <div id="tiles">${NH.DISTRICTS.map((d) => { const v = d[L.key]; return `<div class="tile${v ? "" : " none"}" style="${v ? `background: rgba(255, 157, 60, ${(0.14 + 0.72 * v / max).toFixed(2)})` : ""}"><b>${d.name}</b><span>${v ? v + " " + (v === 1 ? L.one : L.many) : "none yet"}</span><i>${d.character}</i></div>`; }).join("")}</div>
+      <p class="sub" id="legend">${L.name}: pale is few, strong orange is many, grey is none yet. Most: ${top.map((d) => d.name + " (" + d[L.key] + ")").join(", ")}.</p>
+      <div class="row">${btn("back", "Back")}</div>`; }
     else if (scn === "tune") box.innerHTML = `<h1>Tune</h1><p class="sub">A slider for every value in the rules' tuning table. Changes apply at once. Changing any value marks this run, as a code does: it will not count as a win.</p>
       <div id="sliders"></div><div class="row">${btn("back", "Back")}${btn("defaults", "Defaults", true)}</div>`;
     else if (scn === "pause") box.innerHTML = `<h1>Paused</h1><div class="row">${btn("go", "Resume")}${btn("again", "Restart", true)}${btn("tunebtn", "Tune", true)}</div>
@@ -408,7 +414,9 @@
     if (again) again.onclick = () => { restart(); scn = "play"; sound(); showCard(); say("Walk into the crate pile to pick one up."); };
     if (cast) cast.onclick = () => { scn = "figures"; showCard(); };
     if ($("tunebtn")) $("tunebtn").onclick = () => { scn = "tune"; showCard(); };
-    if ($("back")) $("back").onclick = () => { scn = "pause"; showCard(); };
+    if ($("back")) $("back").onclick = () => { scn = scn === "districts" ? "title" : "pause"; showCard(); };
+    if ($("dist")) $("dist").onclick = () => { scn = "districts"; showCard(); };
+    for (const b of box.querySelectorAll("[data-lens]")) b.onclick = () => { lens = +b.dataset.lens; showCard(); };
     if ($("defaults")) $("defaults").onclick = () => { for (const [k, v] of Object.entries(DEFAULTS)) sim.config[k].value = v; showCard(); };
     if ($("sliders")) buildSliders($("sliders"));
     const who = $("who"); if (who) who.onclick = () => { choose((hero + 1) % heroes.length); showCard(); };
@@ -416,6 +424,9 @@
     if (!keepFocus) { const f = go || again || $("back"); if (f) f.focus(); }
   }
   function pause() { if (scn === "play") { scn = "pause"; showCard(); } else if (scn === "pause") { scn = "play"; showCard(); } else if (scn === "tune") { scn = "pause"; showCard(); } }
+  // district map (from the title card): NH.DISTRICTS is counted from data/registries by build.js; a lens recolours the tiles by one count
+  const LENSES = [{ name: "Venues", key: "venues", one: "venue", many: "venues" }, { name: "Kinds of venue", key: "kinds", one: "kind", many: "kinds" }, { name: "Crew", key: "crew", one: "crew member", many: "crew members" }];
+  let lens = 0;
   // tuning panel (from the pause screen): one slider per entry of sim.config, using its own min, max and step
   const DEFAULTS = Object.fromEntries(Object.entries(sim.config).map(([k, c]) => [k, c.value]));
   const label = (k) => k.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());

@@ -83,6 +83,11 @@
   #card .sub { color: var(--dim); font-size: 13px; }
   #card ul { margin: 8px 0; padding-left: 18px; font-size: 14px; line-height: 1.5; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  #tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; max-height: 46vh; overflow-y: auto; text-align: left; }
+  #tiles .tile { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 2px; transition: background .5s; }
+  #tiles .tile.none { background: rgba(159, 179, 200, .1); }
+  #tiles .tile b { font-family: var(--display); letter-spacing: .5px; } #tiles .tile span { font-size: 13px; } #tiles .tile i { font-style: normal; font-size: 11px; color: var(--ink); opacity: .82; } #tiles .tile.none i { color: var(--dim); opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { #tiles .tile { transition: none; } }
   #sliders { display: grid; gap: 8px; max-height: 52vh; overflow-y: auto; margin-top: 10px; padding-right: 4px; text-align: left; }
   #sliders label { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 13px; color: var(--dim); }
   #sliders label b { color: var(--ink); font-variant-numeric: tabular-nums; }

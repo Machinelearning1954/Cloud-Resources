@@ -63,8 +63,10 @@ files that claim to be the original — that is fabrication.
    crew/radio references, a swapped third-party library). When you add a checker
    rule, add an attack for it there.
    If `prototypes/kingston-3d/` changed: `node build.js`, then the three Node tests in
-   its `test/` folder, then `node dev/check.js` (38 browser checks; needs Playwright). If
+   its `test/` folder, then `node dev/check.js` (39 browser checks; needs Playwright). If
    `main.js`, `save.js` or `lock.js` changed, also `node dev/lock-check.js` (21 checks).
+   The page also embeds counts from `data/registries/` (its Districts card): after changing a
+   registry, run `node build.js` there too, or `--check` fails.
    If `world.js`, `people.js`, `props.js` or `lighting.js` changed, copy it over
    `dev/baseline/` once the change is in: `node build.js --check` fails while they differ.
    Look at a screenshot of anything you changed on screen (`dev/shot.js`) before you

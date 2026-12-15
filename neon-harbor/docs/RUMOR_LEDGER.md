@@ -1522,6 +1522,23 @@ binding.)
   lock checks, doctor, red-team scan.
 - **Close:** ADOPT.
 
+## Row 125 — User directive: "Add what I am missing" (the district map held since rows 99 and 104)
+
+- **Class:** ADOPT
+- **ADOPT:** a Districts card on the prototype's title screen: the seven planned districts as tiles, with three
+  lenses (venues, kinds of venue, crew) that recolour them from pale to strong orange, grey for none, and name
+  the top three. The numbers are not invented: `build.js` counts them from `data/registries/` (29 venues, 10
+  crew) and embeds them, so the page cannot drift from the registries without `--check` failing. The card says
+  that only one block of Kingston is playable.
+- **What it shows plainly:** Kingston holds 21 of 29 venues and 8 of 10 crew; Washington, Addis Ababa and Asmara
+  have none yet.
+- **Checked:** a new browser check (39) reads the tiles under two lenses against the registry totals; a
+  screenshot of two lenses looked at, after which the tile text's contrast was raised (not re-shot). Build check,
+  30 of 30 rule tests, 21 of 21 lock checks, doctor, full red-team run.
+- **Also in this turn:** another try at the document of row 116 through a web reader was not permitted; row
+  116 stays PENDING.
+- **Close:** ADOPT.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
