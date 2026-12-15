@@ -6,6 +6,7 @@ hardware with open-weights models, so the only limit is your GPU.
 from __future__ import annotations
 
 import json
+import math
 import os
 import queue
 import random
@@ -41,6 +42,8 @@ MAX_FOOTAGE_SIDE = 8192              # a larger frame can exhaust memory while i
 NOT_MEDIA = ("That file is not sound or video this studio can read. "
              "It takes WAV, MP3, FLAC, OGG, M4A, MP4, MOV, MKV and WebM.")
 TRASH_SECONDS = 30       # how long a deleted take can be restored with Undo
+MAX_FADE_SECONDS = 5.0
+MAX_VOICE_START = 600.0  # seconds into the film; a clip can be no longer than this either
 
 
 def read_context(body: dict, kind: str) -> tuple[str, str | None]:
@@ -82,6 +85,51 @@ def read_clip(item) -> tuple[str | None, dict]:
     if item.get("length") not in (None, ""):
         timing["length"] = max(0.5, min(600.0, float(item["length"])))
     return item["id"], timing
+
+
+def read_number(value, low: float, high: float) -> float | None:
+    """A number from low to high, or None when `value` is not one. True and False are not numbers here."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        number = float(value)
+    except ValueError:
+        return None
+    return number if math.isfinite(number) and low <= number <= high else None
+
+
+def read_finish(body: dict) -> tuple[dict, str | None]:
+    """The sound finish of a movie: ducking, fades, where the voice starts, clip sound and levelling.
+
+    Every setting is optional. Left out, the music is not ducked or faded, the clips keep their
+    sound and the film is not levelled, which is the plain mix. A voice start that is left out is
+    None, and the cut then starts the voice when the title card ends.
+    Returns (settings, error); error is None when the settings are usable.
+    """
+    finish = {"duck": 0.0, "fade_in": 0.0, "fade_out": 0.0, "voice_start": None, "mute_clips": False, "loudness": "off"}
+    numbers = (
+        ("duck", 1.0, "Ducking takes a number from 0 to 1. 0 leaves the music as it is."),
+        ("fade_in", MAX_FADE_SECONDS, f"A fade takes from 0 to {MAX_FADE_SECONDS:g} seconds."),
+        ("fade_out", MAX_FADE_SECONDS, f"A fade takes from 0 to {MAX_FADE_SECONDS:g} seconds."),
+        ("voice_start", MAX_VOICE_START, f"The voiceover can start from 0 to {MAX_VOICE_START:g} seconds into the film."),
+    )
+    for key, high, problem in numbers:
+        if body.get(key) in (None, ""):         # a blank box in the page means the default
+            continue
+        number = read_number(body[key], 0.0, high)
+        if number is None:
+            return {}, problem
+        finish[key] = number
+    mute = body.get("mute_clips")
+    if mute is not None and not isinstance(mute, bool):
+        return {}, "Muting the clips' sound takes true or false."
+    finish["mute_clips"] = bool(mute)
+    loudness = body.get("loudness") or "off"
+    choices = ("off", "auto", *movie.FILM_LOUDNESS)
+    if not isinstance(loudness, str) or loudness not in choices:
+        return {}, "Choose how to level the film: " + ", ".join(choices) + "."
+    finish["loudness"] = loudness
+    return finish, None
 
 
 class StudioRequest(Request):
@@ -460,6 +508,9 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
         except (TypeError, ValueError):
             return jsonify(error="Volume, hold, start and length must be numbers."), 400
         clip_ids = [spec[0] for spec in specs]
+        finish, problem = read_finish(body)
+        if problem:
+            return jsonify(error=problem), 400
 
         with lock:
             def done(job_id, medias):
@@ -493,6 +544,13 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
                 "voice_file": tracks["voice"]["file"] if "voice" in tracks else None,
                 "music_file": tracks["music"]["file"] if "music" in tracks else None,
                 "music_volume": volume, "still_seconds": still,
+                # A setting is kept only where it applies: ducking needs both tracks, a fade needs
+                # music, and a start time needs a voice.
+                "duck": finish["duck"] if len(tracks) == 2 else 0.0,
+                "fade_in": finish["fade_in"] if "music" in tracks else 0.0,
+                "fade_out": finish["fade_out"] if "music" in tracks else 0.0,
+                "voice_start": finish["voice_start"] if "voice" in tracks else None,
+                "mute_clips": finish["mute_clips"], "loudness": finish["loudness"],
                 "placeholder": any(t.get("placeholder") for t in used),
                 "status": "queued", "progress": 0.0, "created": time.time(),
             }

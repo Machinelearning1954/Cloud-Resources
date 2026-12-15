@@ -6,6 +6,7 @@ mixed over whatever sound the clips already carry.
 """
 from __future__ import annotations
 
+import math
 import os
 import re
 import shutil
@@ -121,6 +122,139 @@ def _card(path: str, width: int, height: int, text: str, small: bool = False) ->
     img.save(path)
 
 
+# ---------- Sound finish ----------
+# The loudness a finished film is levelled to: the same targets the mastering presets use. loudnorm
+# is asked for -1.5 dBTP, not -1, because the AAC encoder overshoots by a few tenths of a dB (measured
+# here: up to 0.3) and the film as it is stored should stay under -1 dBTP.
+FILM_LOUDNESS = {"speech": -16.0, "music": -14.0}
+FILM_PEAK = -1.5
+# Holds the summed tracks under -1 dBFS before they are measured. level=false matters: left on, the
+# limiter scales its output back up to full scale.
+LIMITER = "alimiter=limit=0.89:level=false"
+
+
+def film_target(job: dict) -> float | None:
+    """The loudness to level this film to in LUFS, or None to leave the mix as it comes out."""
+    choice = job.get("loudness") or "off"
+    if choice == "auto":
+        choice = "speech" if job.get("voice_file") else "music"
+    return FILM_LOUDNESS.get(choice)
+
+
+def loudness_report(text: str) -> dict:
+    """The numbers loudnorm prints when it finishes, read from ffmpeg's log.
+
+    A value it could not measure is left out: silence reads as -inf, which is not a loudness.
+    """
+    import json
+
+    found = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", text, re.S)
+    try:
+        raw = json.loads(found[0]) if found else {}
+    except ValueError:
+        raw = {}
+    stats = {}
+    for key, value in raw.items():
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            continue                          # normalization_type is a word, not a number
+        if math.isfinite(number):
+            stats[key] = number
+    return stats
+
+
+def measure(ff: str, path: str, graph: str = "loudnorm=print_format=json") -> dict:
+    """How loud a file's sound is. Nothing is written; ffmpeg only listens.
+
+    Returns loudness_report()'s numbers: input_i is the integrated loudness in LUFS and input_tp
+    the true peak in dBTP. Silence has neither, and a file ffmpeg cannot read gives nothing at all.
+    """
+    done = subprocess.run([ff, "-hide_banner", "-nostats", "-i", path, "-vn", "-af", graph, "-f", "null", "-"],
+                          capture_output=True, text=True)
+    return loudness_report(done.stderr)
+
+
+def level_filter(stats: dict, target: float) -> str | None:
+    """The second loudnorm pass, built from what the first pass measured, or None for silence.
+
+    With the measurements loudnorm can turn the whole film up or down by one fixed amount. It does
+    that when the peaks allow it, and otherwise falls back to its own moving gain and limiter.
+    The loudness range target is kept at least as wide as the film's own, so quiet scenes stay quiet.
+    """
+    needed = ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+    if any(key not in stats for key in needed) or stats["input_i"] < -70.0:
+        return None
+
+    def within(key: str, low: float, high: float) -> str:
+        return f"{max(low, min(high, stats[key])):.2f}"      # inside the range the filter accepts, as plain digits
+
+    return (
+        f"loudnorm=I={target}:TP={FILM_PEAK}:LRA={within('input_lra', 11.0, 50.0)}"
+        f":measured_I={within('input_i', -99.0, 0.0)}:measured_TP={within('input_tp', -99.0, 99.0)}"
+        f":measured_LRA={within('input_lra', 0.0, 99.0)}:measured_thresh={within('input_thresh', -99.0, 0.0)}"
+        f":offset={within('target_offset', -99.0, 99.0)}:linear=true:print_format=json"
+    )
+
+
+def mean_level(ff: str, path: str) -> float | None:
+    """The average level of a file's sound in dB below full scale, or None when ffmpeg cannot tell."""
+    text = subprocess.run([ff, "-hide_banner", "-nostats", "-i", path, "-vn", "-af", "volumedetect", "-f", "null", "-"],
+                          capture_output=True, text=True).stderr
+    found = re.search(r"mean_volume: (-?\d+(?:\.\d+)?) dB", text)
+    return float(found[1]) if found else None
+
+
+def duck_filter(amount: float, voice_db: float | None) -> str:
+    """The compressor that turns the music down while the voice is heard.
+
+    The music is the signal and the voice is the key. `amount` runs from just above 0 (a little)
+    to 1 (a lot). It sets the ratio, from 1 to 12, and how far under the voice's own average level
+    the music starts to drop, from 9 to 18 dB. Measured on steady tones, the music drops about
+    7 dB at 0.1, 13 dB at 0.5 and 19 dB at 1, and is back within about half a second of the voice stopping.
+    The threshold follows the voice as measured, so a quiet voice moves the music as far as a loud
+    one. A fixed threshold hardly ducks under a quiet voice.
+    """
+    ratio = 1.0 + 11.0 * amount
+    level = -20.0 if voice_db is None else voice_db
+    threshold = max(-60.0, min(0.0, level - (9.0 + 9.0 * amount)))       # the filter takes -60 to 0 dB
+    return f"sidechaincompress=threshold={threshold:.1f}dB:ratio={ratio:.2f}:attack=20:release=400"
+
+
+def fit_fades(fade_in: float, fade_out: float, length: float) -> tuple[float, float]:
+    """Fade lengths that fit the film. When the two would overlap, both shrink by the same share."""
+    total = fade_in + fade_out
+    if total > length:
+        fade_in, fade_out = fade_in * length / total, fade_out * length / total
+    return fade_in, fade_out
+
+
+def _write_levelled(ff: str, work: str, inputs: list[str], graph: str, length: float, target: float,
+                    final: str, tick: Callable[[], None]) -> dict:
+    """Write the film with its sound levelled to `target` LUFS. Returns what was measured.
+
+    loudnorm has to hear the whole film before it can turn it up or down by one amount, so the mix
+    is rendered once to a WAV, measured, and brought to the target as it is encoded. The finished
+    file is then measured again: the numbers on the take are the film's own, after the AAC encoder,
+    and not what the filter aimed for. A silent film is written as it is and has no numbers.
+    """
+    joined, mixed, keep = inputs[1], os.path.join(work, "mix.wav"), ["-t", f"{length:.3f}"]     # inputs opens with the joined film
+    _run(ff, [*inputs, "-filter_complex", graph, "-map", "[out]", "-c:a", "pcm_f32le", "-ar", "48000", "-ac", "2", *keep, mixed])
+    tick()
+    before = measure(ff, mixed, f"loudnorm=I={target}:TP={FILM_PEAK}:LRA=11:print_format=json")
+    tick()
+    levelling = level_filter(before, target)
+    _run(ff, [
+        "-i", joined, "-i", mixed, "-map", "0:v", "-map", "1:a", "-c:v", "copy",
+        *(["-af", levelling] if levelling else []), *AUDIO, *keep, "-movflags", "+faststart", final,
+    ])
+    after = measure(ff, final) if levelling else {}
+    if "input_i" not in after or "input_tp" not in after:
+        return {}
+    return {"target_lufs": target, "lufs_before": round(before["input_i"], 1),
+            "lufs": round(after["input_i"], 1), "true_peak": round(after["input_tp"], 1)}
+
+
 def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float], None]) -> dict:
     width, height = frame_size(job["width"], job["height"])
     fit = (
@@ -158,7 +292,10 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
                         clip["length"] = beats * beat
                 synced.append(clip)
             clips = synced
-        steps = len(clips) + 2
+        # How long the title card really holds: cutting to the beat may have moved it off CARD_SECONDS.
+        opening = clips[0]["hold"] if job.get("title_card") and job.get("title") else 0.0
+        target = film_target(job)
+        steps = len(clips) + (4 if target is not None else 2)      # levelling renders the mix, measures it, then encodes
         segments = []
         for i, clip in enumerate(clips):
             source = os.path.join(out_dir, clip["file"])
@@ -195,31 +332,61 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
 
         name = stem + ".mp4"
         final = os.path.join(out_dir, name)
-        inputs, filters, mix = ["-i", joined], ["[0:a]aresample=48000[base]"], ["[base]"]
+        # Muted clip sound stays in the mix as silence, because that track is what sets the film's length.
+        base = "[0:a]aresample=48000,volume=0[base]" if job.get("mute_clips") else "[0:a]aresample=48000[base]"
+        inputs, filters, mix = ["-i", joined], [base], ["[base]"]
         stereo = "aresample=48000,aformat=channel_layouts=stereo"
         note = ""
+        duck = (job.get("duck") or 0.0) if job.get("voice_file") and job.get("music_file") else 0.0
         if job.get("voice_file"):
             voice = os.path.join(out_dir, job["voice_file"])
-            if probe(ff, voice)[0] > length + 0.25:
+            # The voice waits for the title card to end, unless a start time was chosen.
+            start = opening if job.get("voice_start") is None else job["voice_start"]
+            if start >= length:
+                note = "The voiceover is set to start after the picture ends, so it is not heard. Start it earlier or add clips."
+            elif start + probe(ff, voice)[0] > length + 0.25:
                 note = "The voiceover is longer than the picture, so its end was cut off. Add clips or shorten the script."
             inputs += ["-i", voice]
-            filters.append(f"[{len(mix)}:a]{stereo}[voice]")
-            mix.append("[voice]")
+            wait = f",adelay=delays={round(start * 1000)}:all=1" if start > 0 else ""
+            filters.append(f"[{len(mix)}:a]{stereo}{wait}[voice]")
+            if duck:
+                # The music listens to a copy of the voice, taken after the wait, so the music drops when
+                # the voice is heard and not before. The copy is padded with silence: the compressor
+                # stops as soon as either of its inputs ends, and the voice ends before the film does.
+                filters.append("[voice]asplit=2[spoken][heard];[heard]apad[key]")
+            mix.append("[spoken]" if duck else "[voice]")
         if job.get("music_file"):
             # Loop the soundtrack so it always covers the picture; the mix stops with the picture.
             inputs += ["-stream_loop", "-1", "-i", os.path.join(out_dir, job["music_file"])]
-            filters.append(f"[{len(mix)}:a]{stereo},volume={job['music_volume']:.2f}[music]")
+            fade_in, fade_out = fit_fades(job.get("fade_in") or 0.0, job.get("fade_out") or 0.0, length)
+            music = f"[{len(mix)}:a]{stereo},volume={job['music_volume']:.2f}"
+            if fade_in > 0:
+                music += f",afade=t=in:st=0:d={fade_in:.3f}"
+            if duck:
+                filters.append(music + "[bed]")
+                music = "[bed][key]" + duck_filter(duck, mean_level(ff, voice))
+            if fade_out > 0:
+                # A looped soundtrack is cut wherever the picture ends. The fade brings it to silence there.
+                music += f",afade=t=out:st={length - fade_out:.3f}:d={fade_out:.3f}"
+            filters.append(music + "[music]")
             mix.append("[music]")
-        if len(mix) == 1:
+        measured = {}
+        mixing = f"{''.join(mix)}amix=inputs={len(mix)}:duration=first:normalize=0"
+        if target is not None:
+            filters.append(f"{mixing},{LIMITER}[out]")
+            marks = iter((len(clips) + 2, len(clips) + 3))           # the mix is rendered, then it is measured
+            measured = _write_levelled(ff, work, inputs, ";".join(filters), length, target, final,
+                                       lambda: progress(next(marks) / steps))
+        elif len(mix) == 1 and not job.get("mute_clips"):
             _run(ff, ["-i", joined, "-c", "copy", "-movflags", "+faststart", final])
         else:
-            filters.append(f"{''.join(mix)}amix=inputs={len(mix)}:duration=first:normalize=0[out]")
+            filters.append(f"{mixing}[out]")
             _run(ff, [
                 *inputs, "-filter_complex", ";".join(filters), "-map", "0:v", "-map", "[out]",
                 "-c:v", "copy", *AUDIO, "-t", f"{length:.3f}", "-movflags", "+faststart", final,
             ])
 
-    result = {"file": name, "media": "video", "seconds": round(length, 1), "width": width, "height": height}
+    result = {"file": name, "media": "video", "seconds": round(length, 1), "width": width, "height": height, **measured}
     if bpm:
         result["bpm"] = bpm
     elif job.get("beat_sync") and job.get("music_file"):
@@ -247,8 +414,6 @@ MASTERS = {
 
 def master(ff: str, source: str, target: str, preset: str) -> dict:
     """Run a mastering chain over a sound file. Returns the loudness measured before and after."""
-    import json
-
     name, lufs, chain = MASTERS[preset]
     graph = f"{chain}loudnorm=I={lufs}:TP=-1.0:LRA=11:print_format=json"
     done = subprocess.run(
@@ -258,14 +423,10 @@ def master(ff: str, source: str, target: str, preset: str) -> dict:
     if done.returncode != 0 or not os.path.exists(target):
         tail = " ".join(done.stderr.strip().splitlines()[-2:]) or "unknown error"
         raise RuntimeError(f"ffmpeg could not master that take: {tail}")
-    found = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", done.stderr, re.S)
-    stats = json.loads(found[0]) if found else {}
+    stats = loudness_report(done.stderr)
 
     def number(key):
-        try:
-            return round(float(stats[key]), 1)
-        except (KeyError, ValueError):
-            return None
+        return round(stats[key], 1) if key in stats else None
 
     return {"preset": name, "target_lufs": lufs, "lufs_before": number("input_i"),
             "lufs": number("output_i"), "true_peak": number("output_tp")}

@@ -1007,3 +1007,322 @@ def test_an_uploaded_click_track_sets_the_beat_of_the_cut(client, ffmpeg):
     assert film["status"] == "done", film
     assert abs(film["bpm"] - 120) < 2                            # found in the studio's copy of the upload
     assert abs(film["seconds"] - 3.5) < 0.3                      # 2.2 s snaps to 4 beats (2 s), 1.3 s to 3 beats (1.5 s)
+
+
+# ---------- Sound finish ----------
+
+def band_db(ffmpeg, path, freq, start, end):
+    """How strong one frequency is between two times in a file's sound, read back with ffmpeg.
+
+    In dB below full scale: a steady tone at half scale reads -6.
+    """
+    import math
+    from array import array
+
+    rate = 8000
+    raw = subprocess.run([ffmpeg, "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"],
+                         capture_output=True, check=True).stdout
+    samples = array("h")
+    samples.frombytes(raw[: len(raw) // 2 * 2])
+    part = samples[int(start * rate):int(end * rate)]
+    turn = 2 * math.pi * freq / rate
+    along = sum(v * math.cos(turn * i) for i, v in enumerate(part))
+    across = sum(v * math.sin(turn * i) for i, v in enumerate(part))
+    return 20 * math.log10(max(2 * math.hypot(along, across) / max(1, len(part)) / 32768, 1e-9))
+
+
+def loudness(ffmpeg, path):
+    """(integrated loudness in LUFS, true peak in dBTP) of a file's sound, from ffmpeg's EBU R128 meter."""
+    told = subprocess.run([ffmpeg, "-hide_banner", "-nostats", "-i", str(path), "-vn", "-af", "ebur128=peak=true",
+                           "-f", "null", "-"], capture_output=True, text=True).stderr
+    summary = told[told.rindex("Summary:"):]
+    return float(re.search(r"I:\s+(-?[\d.]+) LUFS", summary)[1]), float(re.search(r"Peak:\s+(-?[\d.]+) dBFS", summary)[1])
+
+
+def pcm(ffmpeg, path):
+    """Every sample of a file's sound, as bytes."""
+    return subprocess.run([ffmpeg, "-v", "error", "-i", str(path), "-f", "s16le", "-"], capture_output=True, check=True).stdout
+
+
+def picture(client, size=(320, 180)):
+    """A small uploaded picture. It is real media, so a film made from it is not a placeholder."""
+    return client.post("/api/upload", data={"image": (png_bytes(size), "p.png")}, content_type="multipart/form-data").get_json()
+
+
+def cut_film(client, **body):
+    """Cut a movie and wait for it. Returns the finished take and the path of its file."""
+    res = client.post("/api/movie", json=body)
+    assert res.status_code == 202, res.get_json()
+    film = wait(client, res.get_json()["id"], timeout=120)
+    assert film["status"] == "done", film
+    return film, os.path.join(client.application.config["YARDI_OUT"], film["file"])
+
+
+def test_music_ducks_under_the_voice(client, ffmpeg):
+    import movie
+
+    still = picture(client)
+    song = send(client, "audio", tone_wav(seconds=4.0, freq=220.0), "song.wav").get_json()     # the music: a steady 220 Hz
+    talk = send(client, "audio", tone_wav(seconds=3.0, freq=1000.0, level=0.4), "talk.wav", speech="1").get_json()
+    # A 12-second film. The "voice" is a 1000 Hz tone from 4 s to 7 s, and the music runs all the way through.
+    body = {"clips": [{"id": still["id"], "hold": 12}], "voice": talk["id"], "music": song["id"], "voice_start": 4}
+    before, under, after = (1, 3), (4.5, 6.5), (8.5, 10.5)
+
+    def music(path):
+        return [band_db(ffmpeg, path, 220, *span) for span in (before, under, after)]
+
+    plain, plain_path = cut_film(client, **body)                 # ducking not asked for
+    flat = music(plain_path)
+    assert plain["duck"] == 0 and max(flat) - min(flat) < 0.5    # one fixed level for the whole film
+    assert abs(flat[0] - (-15.1)) < 0.5                          # half scale at the default volume of 0.35
+    ducked, path = cut_film(client, **body, duck=0.5)
+    assert ducked["duck"] == 0.5 and ducked["placeholder"] is False
+    b, u, a = music(path)
+    assert b - u >= 4 and a - u >= 4                             # the music is lower under the voice than around it,
+    assert 11 < b - u < 16                                       # by about 13 dB at this amount,
+    assert abs(b - flat[0]) < 0.5 and abs(a - flat[2]) < 0.5     # is untouched before the voice, and comes back after it
+    spoken = band_db(ffmpeg, path, 1000, *under)
+    assert abs(spoken - (-8.0)) < 0.5 and abs(spoken - band_db(ffmpeg, plain_path, 1000, *under)) < 0.3    # the voice itself is not changed
+    assert abs(movie.probe(ffmpeg, path)[0] - movie.probe(ffmpeg, plain_path)[0]) < 0.05
+    # The amount: a little moves the music a little, a lot moves it a lot.
+    drops = {}
+    for amount in (0.1, 1.0):
+        b, u, a = music(cut_film(client, **body, duck=amount)[1])
+        drops[amount] = b - u
+        assert abs(a - b) < 0.5
+    assert 4 <= drops[0.1] < 9 and drops[1.0] > drops[0.1] + 8, drops
+    # The threshold follows the voice as measured: a voice four times quieter moves the music just as far.
+    hushed = send(client, "audio", tone_wav(seconds=3.0, freq=1000.0, level=0.1), "hushed.wav", speech="1").get_json()
+    b, u, a = music(cut_film(client, **dict(body, voice=hushed["id"]), duck=0.5)[1])
+    assert 11 < b - u < 16 and abs(a - b) < 0.5
+    # Ducking needs a voice and music. With one of them missing the setting is not kept.
+    assert client.post("/api/movie", json={"clips": [still["id"]], "music": song["id"], "duck": 0.5}).get_json()["duck"] == 0
+
+
+def test_voiceover_waits_for_the_title_card_and_the_music_ducks_from_there(client, ffmpeg):
+    still = picture(client)
+    song = send(client, "audio", tone_wav(seconds=4.0, freq=220.0), "song.wav").get_json()
+    talk = send(client, "audio", tone_wav(seconds=3.0, freq=1000.0, level=0.4), "talk.wav", speech="1").get_json()
+    body = {"clips": [{"id": still["id"], "hold": 6}], "voice": talk["id"], "music": song["id"], "duck": 0.5,
+            "title": "Harbour", "title_card": True}
+    card, speech, tail = (0.5, 2.5), (3.5, 5.5), (7, 8.5)        # a 3 s title card, then 6 s of picture
+    film, path = cut_film(client, **body)
+    assert film["voice_start"] is None and abs(film["seconds"] - 9) < 0.3 and "note" not in film
+    assert band_db(ffmpeg, path, 1000, *card) < -60              # nobody talks over the title card
+    assert band_db(ffmpeg, path, 1000, 2.7, 2.95) < -60 and band_db(ffmpeg, path, 1000, 3.05, 3.3) > -10    # the voice comes in as the card ends
+    held, low, back = (band_db(ffmpeg, path, 220, *span) for span in (card, speech, tail))
+    assert abs(held - back) < 0.5 and held - low >= 4            # the music holds its level over the card and drops with the voice
+    # A start time of 0 is the old timing: the voice talks over the card, and the music is ducked there.
+    early, early_path = cut_film(client, **body, voice_start=0)
+    assert early["voice_start"] == 0 and band_db(ffmpeg, early_path, 1000, *card) > -10
+    assert band_db(ffmpeg, early_path, 220, *tail) - band_db(ffmpeg, early_path, 220, *card) >= 4
+    # A chosen time is used as given.
+    late, late_path = cut_film(client, **body, voice_start=5)
+    assert band_db(ffmpeg, late_path, 1000, 3.5, 4.9) < -60 and band_db(ffmpeg, late_path, 1000, 5.1, 7) > -10
+    # A voice that would start after the last frame is never heard, and the take says so.
+    never, never_path = cut_film(client, **body, voice_start=60)
+    assert "not heard" in never["note"] and band_db(ffmpeg, never_path, 1000, 0, 9) < -60
+    # Cut to the beat can shorten the card. At 90 beats a minute it holds for four beats, 2.67 s, and the voice follows it.
+    beat = client.post("/api/beat", json={"style": "house", "bpm": 90, "bars": 4, "seed": 3}).get_json()
+    synced, synced_path = cut_film(client, **dict(body, music=beat["id"], beat_sync=True, duck=0))
+    assert synced["bpm"] == 90
+    assert band_db(ffmpeg, synced_path, 1000, 2.2, 2.6) < -30 and band_db(ffmpeg, synced_path, 1000, 2.75, 2.95) > -12
+    # A start time needs a voice.
+    assert client.post("/api/movie", json={"clips": [still["id"]], "voice_start": 2}).get_json()["voice_start"] is None
+
+
+def test_music_fades_in_and_out(client, ffmpeg):
+    import movie
+
+    still = picture(client)
+    song = send(client, "audio", tone_wav(seconds=4.0, freq=220.0), "song.wav").get_json()
+    body = {"clips": [{"id": still["id"], "hold": 10}], "music": song["id"]}
+    plain, plain_path = cut_film(client, **body)
+    level = band_db(ffmpeg, plain_path, 220, 4, 6)
+    assert plain["fade_in"] == 0 and plain["fade_out"] == 0
+    assert abs(band_db(ffmpeg, plain_path, 220, 0, 0.1) - level) < 1       # without a fade the music is at full level
+    assert abs(band_db(ffmpeg, plain_path, 220, 9.8, 10.0) - level) < 1    # from the first frame to the last
+    faded, path = cut_film(client, **body, fade_in=1, fade_out=1.5)
+    assert faded["fade_in"] == 1 and faded["fade_out"] == 1.5
+    assert abs(band_db(ffmpeg, path, 220, 4, 6) - level) < 0.5             # the body of the film is untouched
+    assert abs(band_db(ffmpeg, path, 220, 8.0, 8.4) - level) < 0.5         # and so is everything up to 1.5 s before the end
+    assert band_db(ffmpeg, path, 220, 9.8, 10.0) <= level - 15             # the last 0.2 s is at least 15 dB down
+    assert band_db(ffmpeg, path, 220, 0, 0.1) <= level - 15                # and so is the opening
+    assert abs(band_db(ffmpeg, path, 220, 9.2, 9.3) - (level - 6)) < 1.5   # half way down the fade, half the level
+    assert abs(movie.probe(ffmpeg, path)[0] - movie.probe(ffmpeg, plain_path)[0]) < 0.05     # the film is no shorter
+    # Fades longer than the film share it: on two seconds, five and five become one and one.
+    short, short_path = cut_film(client, clips=[{"id": still["id"], "hold": 2}], music=song["id"], fade_in=5, fade_out=5)
+    assert band_db(ffmpeg, short_path, 220, 0.9, 1.1) > level - 1.5
+    assert band_db(ffmpeg, short_path, 220, 0, 0.1) <= level - 15 and band_db(ffmpeg, short_path, 220, 1.9, 2.0) <= level - 15
+    # A fade needs music.
+    assert client.post("/api/movie", json={"clips": [still["id"]], "fade_out": 2}).get_json()["fade_out"] == 0
+
+
+def test_muting_the_clips_leaves_only_the_tracks(client, src, ffmpeg):
+    import movie
+
+    clip = made_by_ffmpeg(ffmpeg, src / "shot.mp4", *SMALL, *SINE, *H264, "-c:a", "aac", "-shortest")   # footage with a 440 Hz tone on it
+    shot = send(client, "video", clip, "shot.mp4").get_json()
+    song = send(client, "audio", tone_wav(seconds=4.0, freq=220.0), "song.wav").get_json()
+    heard, path = cut_film(client, clips=[shot["id"]])
+    assert heard["mute_clips"] is False and 0.07 < sound_level(ffmpeg, path) < 0.11      # the clip's own sound
+    muted, muted_path = cut_film(client, clips=[shot["id"]], mute_clips=True)
+    assert muted["mute_clips"] is True and sound_level(ffmpeg, muted_path) < 0.002
+    seconds, has_sound = movie.probe(ffmpeg, muted_path)
+    assert has_sound and abs(seconds - movie.probe(ffmpeg, path)[0]) < 0.05              # the same length, with a silent track
+    r, g, b = frame_colour(ffmpeg, muted_path, 1.0)
+    assert abs(r - 0x20) < 24 and abs(g - 0x60) < 24 and abs(b - 0xC0) < 24              # and the same picture
+    mixed, mixed_path = cut_film(client, clips=[shot["id"]], music=song["id"])
+    assert band_db(ffmpeg, mixed_path, 440, 0.5, 1.5) > -20 and band_db(ffmpeg, mixed_path, 220, 0.5, 1.5) > -17
+    scored, scored_path = cut_film(client, clips=[shot["id"]], music=song["id"], mute_clips=True)
+    assert band_db(ffmpeg, scored_path, 440, 0.5, 1.5) < -50                             # the clip's tone is gone,
+    assert abs(band_db(ffmpeg, scored_path, 220, 0.5, 1.5) - band_db(ffmpeg, mixed_path, 220, 0.5, 1.5)) < 0.3   # the music is as it was
+
+
+def test_film_is_levelled_to_the_target(client, ffmpeg):
+    import movie
+
+    still = picture(client)
+    beat = client.post("/api/beat", json={"style": "house", "bars": 4, "seed": 3}).get_json()
+    talk = send(client, "audio", tone_wav(seconds=11.0, freq=1000.0, level=0.05), "talk.wav", speech="1").get_json()
+    # Twelve seconds, mixed far too quietly: a faint voice over a drum beat turned right down.
+    quiet = {"clips": [{"id": still["id"], "hold": 12}], "voice": talk["id"], "music": beat["id"], "music_volume": 0.1}
+    plain, plain_path = cut_film(client, **quiet)
+    assert plain["loudness"] == "off" and "lufs" not in plain and "true_peak" not in plain
+    assert loudness(ffmpeg, plain_path)[0] < -24                 # as mixed, it is nowhere near a target
+    for choice, target in (("speech", -16.0), ("music", -14.0), ("auto", -16.0)):     # auto: there is a voice, so -16
+        film, path = cut_film(client, **quiet, loudness=choice)
+        heard, peak = loudness(ffmpeg, path)                     # the finished file, measured again here
+        assert abs(heard - target) <= 1.5 and peak <= -1.0, (choice, heard, peak)
+        assert film["loudness"] == choice and film["target_lufs"] == target
+        assert abs(film["lufs"] - heard) <= 0.7 and abs(film["true_peak"] - peak) <= 0.5     # the take shows what the film measures
+        assert film["lufs_before"] < -24 and abs(movie.probe(ffmpeg, path)[0] - 12) < 0.1
+    # Automatic with no voice is a music video: -14. A film from a placeholder take is still marked as one.
+    drawn = make(client, model="z-image-turbo", prompt="a harbour")
+    video, video_path = cut_film(client, clips=[{"id": drawn["id"], "hold": 12}], music=beat["id"], loudness="auto")
+    assert video["target_lufs"] == -14.0 and abs(loudness(ffmpeg, video_path)[0] - (-14.0)) <= 1.5
+    assert loudness(ffmpeg, video_path)[1] <= -1.0 and video["placeholder"] is True
+    # Two tracks near full scale add up to more than full scale. Levelled, the film is brought down and its peaks held.
+    shout = send(client, "audio", tone_wav(seconds=11.0, freq=1000.0, level=0.9), "shout.wav", speech="1").get_json()
+    blast = send(client, "audio", tone_wav(seconds=4.0, freq=220.0, level=0.9), "blast.wav").get_json()
+    loud = {"clips": [{"id": still["id"], "hold": 12}], "voice": shout["id"], "music": blast["id"], "music_volume": 1.0}
+    assert loudness(ffmpeg, cut_film(client, **loud)[1])[1] > 0          # as mixed, the peaks are over full scale
+    tamed, tamed_path = cut_film(client, **loud, loudness="speech")
+    heard, peak = loudness(ffmpeg, tamed_path)
+    assert abs(heard - (-16.0)) <= 1.5 and peak <= -1.0
+    assert -6 < tamed["lufs_before"] < -1                        # the limiter held the sum before it was measured: unheld it reads above 0
+    # A silent film has nothing to level. It is written as it is, with no numbers on it.
+    silent, silent_path = cut_film(client, clips=[{"id": still["id"], "hold": 2}], loudness="auto")
+    assert "lufs" not in silent and "note" not in silent and sound_level(ffmpeg, silent_path) < 0.001
+    assert abs(movie.probe(ffmpeg, silent_path)[0] - 2) < 0.1 and movie.probe(ffmpeg, silent_path)[1]
+
+
+def test_the_limiter_holds_a_sum_over_full_scale(tmp_path, ffmpeg):
+    import movie
+
+    # Two tones at 0.9 of full scale add up to peaks of 1.8. The limiter holds them at 0.89, which is -1 dBFS.
+    tones = ["-f", "lavfi", "-i", "sine=f=220:d=4", "-f", "lavfi", "-i", "sine=f=1000:d=4"]      # each at 1/8 of full scale
+    summed = "[0:a]volume=7.2[a];[1:a]volume=7.2[b];[a][b]amix=inputs=2:normalize=0"
+    raw = made_by_ffmpeg(ffmpeg, tmp_path / "raw.wav", *tones, "-filter_complex", summed, "-c:a", "pcm_f32le")
+    held = made_by_ffmpeg(ffmpeg, tmp_path / "held.wav", *tones, "-filter_complex", f"{summed},{movie.LIMITER}", "-c:a", "pcm_f32le")
+    assert loudness(ffmpeg, raw)[1] > 4                          # the sum itself peaks 5 dB over full scale
+    assert -1.6 < loudness(ffmpeg, held)[1] <= -0.9              # held, and not scaled back up to full scale
+    for freq in (220, 1000):                                     # both tones are still there, each 6 dB down from its -0.9 dB
+        assert abs(band_db(ffmpeg, held, freq, 1, 3) - (-7.0)) < 1
+    assert band_db(ffmpeg, held, 560, 1, 3) < band_db(ffmpeg, held, 1000, 1, 3) - 40     # and nothing new is added between them
+
+
+def test_levelling_is_counted_in_the_progress_bar(client, tmp_path, ffmpeg):
+    import movie
+
+    still = picture(client)
+    song = send(client, "audio", tone_wav(seconds=4.0, freq=220.0), "song.wav").get_json()
+    film, _ = cut_film(client, clips=[{"id": still["id"], "hold": 4}], music=song["id"], loudness="music")
+    marks = []
+    again = movie.cut(ffmpeg, str(tmp_path), "again", film, marks.append)
+    assert marks == [0.2, 0.4, 0.6, 0.8]             # the clip, the join, the mix, the measurement; the encode ends it
+    assert again["lufs"] == film["lufs"] and (tmp_path / "again.mp4").exists()
+    marks.clear()
+    movie.cut(ffmpeg, str(tmp_path), "plain", dict(film, loudness="off"), marks.append)
+    assert marks == [1 / 3, 2 / 3]                   # without levelling the bar moves as it always did
+    assert not [p for p in tmp_path.iterdir() if p.name.startswith(".cut-")]     # the mix kept for measuring is gone
+
+
+def test_with_the_sound_finish_off_the_mix_is_the_plain_one(client, src, ffmpeg):
+    clip = made_by_ffmpeg(ffmpeg, src / "shot.mp4", *SMALL, *SINE, *H264, "-c:a", "aac", "-shortest")   # footage with a 440 Hz tone on it
+    shot = send(client, "video", clip, "shot.mp4").get_json()
+    still = picture(client, size=(320, 240))
+    song = send(client, "audio", tone_wav(seconds=4.0, freq=220.0), "song.wav").get_json()
+    talk = send(client, "audio", tone_wav(seconds=2.0, freq=1000.0), "talk.wav", speech="1").get_json()
+    body = {"clips": [shot["id"], {"id": still["id"], "hold": 4}], "voice": talk["id"], "music": song["id"]}
+    old, old_path = cut_film(client, **body)                     # a request as it was sent before there was a sound finish
+    off, off_path = cut_film(client, **body, duck=0, fade_in=0, fade_out=0, voice_start=0, mute_clips=False, loudness="off")
+    assert pcm(ffmpeg, old_path) == pcm(ffmpeg, off_path)        # every switch off: sample for sample the same sound
+    blank, blank_path = cut_film(client, **body, duck="", fade_in="", fade_out="", voice_start="", loudness="")
+    assert pcm(ffmpeg, blank_path) == pcm(ffmpeg, old_path)      # a blank box is the default too
+    for film in (old, off, blank):
+        assert (film["duck"], film["fade_in"], film["fade_out"], film["mute_clips"], film["loudness"]) == (0, 0, 0, False, "off")
+        assert "lufs" not in film and "true_peak" not in film and "note" not in film
+    # And it is the mix the studio has always made: the voice from the first frame, the clip's own sound
+    # kept, and the music at one fixed level up to the last frame.
+    assert abs(band_db(ffmpeg, old_path, 1000, 0.2, 1.8) - (-6.0)) < 0.5         # the voice at half scale, as recorded
+    assert band_db(ffmpeg, old_path, 1000, 2.5, 5.5) < -60
+    assert abs(band_db(ffmpeg, old_path, 440, 0.2, 1.8) - (-18.1)) < 1           # the clip's tone at an eighth of full scale
+    for span in ((0.2, 1.8), (2.5, 5.5), (5.8, 6.0)):
+        assert abs(band_db(ffmpeg, old_path, 220, *span) - (-15.1)) < 0.5, span  # under the voice, after it, and at the very end
+
+
+def test_sound_finish_rules(client, ffmpeg):
+    still = picture(client)
+    song = send(client, "audio", tone_wav(seconds=2.0, freq=220.0), "song.wav").get_json()
+    talk = send(client, "audio", tone_wav(seconds=1.0, freq=1000.0), "talk.wav", speech="1").get_json()
+    refused = [
+        ({"duck": "a lot"}, "Ducking"), ({"duck": 1.5}, "Ducking"), ({"duck": -0.1}, "Ducking"), ({"duck": True}, "Ducking"),
+        ({"duck": float("nan")}, "Ducking"), ({"duck": {"amount": 1}}, "Ducking"),
+        ({"fade_in": -1}, "A fade"), ({"fade_in": [1]}, "A fade"), ({"fade_out": 5.5}, "A fade"), ({"fade_out": "slow"}, "A fade"),
+        ({"fade_out": float("inf")}, "A fade"),
+        ({"voice_start": 601}, "voiceover can start"), ({"voice_start": "later"}, "voiceover can start"), ({"voice_start": -1}, "voiceover can start"),
+        ({"mute_clips": "yes"}, "true or false"), ({"mute_clips": 1}, "true or false"),
+        ({"loudness": "broadcast"}, "level the film"), ({"loudness": -14}, "level the film"), ({"loudness": ["auto"]}, "level the film"),
+    ]
+    for extra, words in refused:
+        res = client.post("/api/movie", json={"clips": [still["id"]], "voice": talk["id"], "music": song["id"], **extra})
+        assert res.status_code == 400 and words in res.get_json()["error"], (extra, res.get_json())
+    assert all(j["kind"] != "movie" for j in client.get("/api/jobs").get_json()["jobs"])      # nothing was queued
+    # The edges of each range are fine, and a number may arrive as text, the way a page's number box sends it.
+    kept = client.post("/api/movie", json={"clips": [still["id"]], "voice": talk["id"], "music": song["id"], "duck": 1,
+                                           "fade_in": "0.5", "fade_out": 5, "voice_start": "600", "mute_clips": True, "loudness": "music"})
+    assert kept.status_code == 202, kept.get_json()
+    job = kept.get_json()
+    assert (job["duck"], job["fade_in"], job["fade_out"], job["voice_start"]) == (1.0, 0.5, 5.0, 600.0)
+    assert job["mute_clips"] is True and job["loudness"] == "music"
+    done = wait(client, job["id"], timeout=120)
+    assert done["status"] == "done" and "not heard" in done["note"]      # a voice set to start ten minutes into a 3 s film
+
+
+def test_loudness_is_read_the_same_way_for_takes_and_films(tmp_path, ffmpeg):
+    import json
+
+    import movie
+
+    tone = tmp_path / "tone.wav"
+    tone.write_bytes(tone_wav(seconds=5.0, level=0.5).read())
+    stats = movie.measure(ffmpeg, str(tone))
+    assert abs(stats["input_i"] - loudness(ffmpeg, tone)[0]) < 0.5       # the same answer as ffmpeg's own meter
+    assert abs(stats["input_tp"] - (-6.0)) < 0.3                         # half scale is 6 dB under full scale
+    second = movie.level_filter(movie.measure(ffmpeg, str(tone), "loudnorm=I=-16.0:TP=-1.5:LRA=11:print_format=json"), -16.0)
+    assert second.startswith("loudnorm=I=-16.0:TP=-1.5:LRA=11.00:") and f"measured_I={stats['input_i']:.2f}:" in second
+    assert second.endswith(":linear=true:print_format=json")
+    assert "LRA=14.20:" in movie.level_filter({"input_i": -20.0, "input_tp": -3.0, "input_lra": 14.2, "input_thresh": -30.0,
+                                              "target_offset": 0.1}, -16.0)      # a wide film keeps its range
+    # Silence has no loudness. loudnorm prints -inf for it, which is not a number a take can carry.
+    hush = tmp_path / "hush.wav"
+    hush.write_bytes(tone_wav(seconds=3.0, level=0.0).read())
+    quiet = movie.measure(ffmpeg, str(hush))
+    assert "input_i" not in quiet and "input_tp" not in quiet and movie.level_filter(quiet, -16.0) is None
+    mastered = movie.master(ffmpeg, str(hush), str(tmp_path / "mastered.wav"), "music")
+    assert mastered["lufs"] is None and mastered["lufs_before"] is None
+    json.dumps(mastered, allow_nan=False)                                # it can be stored and sent as JSON
+    assert movie.measure(ffmpeg, str(tmp_path / "missing.wav")) == {}
+    assert movie.film_target({"loudness": "auto", "voice_file": "v.wav"}) == -16.0
+    assert movie.film_target({"loudness": "auto"}) == -14.0 and movie.film_target({}) is None

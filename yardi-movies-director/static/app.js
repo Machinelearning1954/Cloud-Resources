@@ -223,7 +223,27 @@ function renderCut() {
   $("cutGo").disabled = cut.clips.length === 0;
   $("cutBeat").disabled = !cut.music;          // the beat comes from the soundtrack
   if (!cut.music) $("cutBeat").checked = false;
+  // Sound finish: a row is shown only while the tracks it works on are in the cut.
+  $("cutDuckRow").hidden = !(cut.voice && cut.music);
+  $("cutVoiceRow").hidden = !cut.voice;
+  $("cutFadeRow").hidden = !cut.music;
+  $("cutDuckAmount").disabled = !$("cutDuck").checked;
 }
+
+// The sound finish as the movie request takes it. A row that is hidden does not apply to this cut,
+// so its setting is sent as off. A blank box is sent blank, and the server uses its default.
+function soundFinish(cut) {
+  return {
+    duck: cut.voice && cut.music && $("cutDuck").checked ? Number($("cutDuckAmount").value) : 0,
+    voice_start: cut.voice ? $("cutVoiceStart").value : "",
+    fade_in: cut.music ? $("cutFadeIn").value : "",
+    fade_out: cut.music ? $("cutFadeOut").value : "",
+    mute_clips: $("cutMute").checked,
+    loudness: $("cutLoudness").value,
+  };
+}
+
+$("cutDuck").onchange = () => { $("cutDuckAmount").disabled = !$("cutDuck").checked; };
 
 $("cutGo").onclick = async () => {
   showError("");
@@ -234,7 +254,7 @@ $("cutGo").onclick = async () => {
       clips: cut.clips.map((id) => ({ id, ...cut.timing[id] })), voice: cut.voice, music: cut.music,
       music_volume: cut.volume, title: $("cutTitle").value,
       title_card: $("cutTitleCard").checked, credits: $("cutCredits").value,
-      beat_sync: $("cutBeat").checked,
+      beat_sync: $("cutBeat").checked, ...soundFinish(cut),
     });
     state.jobs.set(job.id, job);
     state.cut = { clips: [], voice: null, music: null, volume: cut.volume, timing: {} };
@@ -591,6 +611,18 @@ function reuseTake(job) {
     $("cutTitle").value = job.title || "";
     $("cutTitleCard").checked = Boolean(job.title_card);
     $("cutCredits").value = job.credits || "";
+    // The sound finish comes back for the tracks this film had. A row it did not use keeps what it shows.
+    if (job.voice_file && job.music_file) {
+      $("cutDuck").checked = job.duck > 0;
+      if (job.duck > 0) $("cutDuckAmount").value = job.duck;
+    }
+    if (job.voice_file) $("cutVoiceStart").value = job.voice_start ?? "";
+    if (job.music_file) {
+      $("cutFadeIn").value = job.fade_in || "";
+      $("cutFadeOut").value = job.fade_out || "";
+    }
+    $("cutMute").checked = Boolean(job.mute_clips);
+    setOption($("cutLoudness"), job.loudness || "off");
     renderCut();
     $("cut").scrollIntoView({ behavior: "smooth", block: "nearest" });
     return;

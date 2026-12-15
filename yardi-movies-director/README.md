@@ -23,6 +23,16 @@ your electricity.
   Each clip can be moved earlier or later. A still can be held 1 to 15 seconds, and
   a video can be trimmed with a start and a length. Tick "Open with a title card"
   to put the title on screen first, and add end credits to close the film.
+- **Finish the sound**: the movie cut has a "Sound finish" section. "Duck music
+  under the voice" turns the soundtrack down while the voiceover is heard and
+  brings it back afterwards, and a slider sets how far. "Fade music in" and
+  "Fade music out" take 0 to 5 seconds, so a looped track no longer stops dead on
+  the last frame. The voiceover waits for the title card to end unless you type
+  a start time. "Mute the clips' own sound" leaves only the voiceover and the
+  soundtrack. "Level the film" brings the finished mix to -16 LUFS for a film
+  with speech or -14 LUFS for a music video, and the film's card shows the
+  loudness and true peak measured on the finished file.
+  See [Sound finish](#sound-finish).
 - **Bring your own song and footage**: press "Add your own" above the reel and
   choose one or more files from this computer. A song joins the reel as a music
   take, footage as a video take and a picture as an image take. From there they
@@ -154,6 +164,46 @@ still is.
 Not covered yet: AIFF, AVI and raw AAC files are refused. HDR footage has not
 been tried, and nothing here tone-maps it.
 
+## Sound finish
+
+The "Sound finish" section of the movie cut works on the mix, after the takes
+are joined. Each row shows only when it applies: ducking needs a voiceover and a
+soundtrack, the fades need a soundtrack, and the start time needs a voiceover.
+It all runs in ffmpeg, so there is nothing to install.
+
+- **Duck music under the voice.** The soundtrack is compressed with the voice as
+  its key, so it drops within a tenth of a second of the voice coming in and is
+  back within about half a second of it stopping. The studio measures the voice
+  first and sets the threshold from that, so a quiet recording moves the music
+  as far as a loud one. Measured on steady test tones, the music drops about
+  7 dB at the low end of the slider, 13 dB in the middle and 19 dB at the top.
+- **Fade music in and out.** Each takes 0 to 5 seconds. The page starts with a
+  1.5 second fade out. On a film too short for both fades, they share it.
+- **Voiceover starts at.** Left blank, the voice starts when the title card ends,
+  or at the first frame when there is no title card. The music is ducked from
+  the moment the voice starts, not before. A film whose voice would start after
+  its last frame says so on its card.
+- **Mute the clips' own sound.** Footage and LTX-2 clips carry sound. This leaves
+  it out of the mix.
+- **Level the film.** The mix is limited to -1 dBFS, measured, and then brought
+  to the target as it is encoded: -16 LUFS for a film with speech, -14 LUFS for
+  a music video. "Automatic" picks -16 when there is a voiceover and -14 when
+  there is not. The finished file is measured again, and those are the numbers
+  on the card. When the peaks allow it the whole film is turned up or down by
+  one fixed amount; when they do not, ffmpeg's loudness filter uses a moving
+  gain and its own limiter instead. A silent film is left as it is.
+
+The page turns ducking, the 1.5 second fade out and automatic levelling on. A
+request to `/api/movie` that leaves these settings out gets the plain mix: no
+ducking, no fades, clip sound kept, no levelling. The one default that changed
+is the start of the voice, which now waits for the title card; send
+`voice_start: 0` for the old timing.
+
+Not covered yet: the ducking was measured with test tones and the placeholder
+voice, not with recorded speech. Loudness readings on a film of only a few
+seconds are less reliable than on a longer one. The fades work on the
+soundtrack only, and the clips' own sound can be muted but not turned down.
+
 ## Arena
 
 The arena is a blind test between the models installed on your machine, in the
@@ -242,7 +292,7 @@ authentication before exposing it to a network.
 | POST   | `/api/beat`        | `{style, bpm, bars, seed}` → a drum and bass beat as a music take |
 | POST   | `/api/jobs/<id>/master` | `{preset: "vocal", "music" or "music-quiet"}` → a mastered copy with its measured loudness |
 | POST   | `/api/jobs/<id>/last-frame` | A picture of the final frame of a finished video take |
-| POST   | `/api/movie`       | `{clips: [take ids], voice, music, music_volume, still_seconds, title}` → one MP4 |
+| POST   | `/api/movie`       | `{clips: [take ids], voice, music, music_volume, still_seconds, title}` → one MP4. Sound finish, all optional: `duck` (0 to 1, 0 is off), `fade_in` and `fade_out` (0 to 5 seconds), `voice_start` (0 to 600 seconds; left out, the voice starts when the title card ends), `mute_clips` (true or false), `loudness` ("off", "auto", "speech" or "music"). A levelled film carries `lufs`, `true_peak` and `target_lufs` |
 | POST   | `/api/upload`      | Multipart, one file in `image`, `audio` or `video`: adds it to the reel as an image, music or video take. `speech=1` makes sound a voice take. Pictures up to 25 MB, sound and video up to 500 MB |
 | GET    | `/api/jobs`        | Every take, newest first                            |
 | GET    | `/api/jobs/<id>`   | One take with status and progress                   |
@@ -256,7 +306,9 @@ pip install pytest && pytest -q
 
 The suite drives the full request → queue → render → library flow on the
 preview engine, and cuts real movies with ffmpeg. It uploads sound and video in
-each listed format and reads the studio's copies back. The model paths have not
+each listed format and reads the studio's copies back. For the sound finish it
+reads the finished films back and measures the ducking, the fades, where the
+voice starts and the loudness. The model paths have not
 been run, since they need the weights (and, except for Kokoro, a GPU): the
 picture, video and music pipelines follow the signatures in diffusers 0.42,
 and the voice path follows the `kokoro` 0.7 package.
