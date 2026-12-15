@@ -269,3 +269,71 @@ def master(ff: str, source: str, target: str, preset: str) -> dict:
 
     return {"preset": name, "target_lufs": lufs, "lufs_before": number("input_i"),
             "lufs": number("output_i"), "true_peak": number("output_tp")}
+
+
+# ---------- Your own song and footage ----------
+# An uploaded file is untrusted, so ffmpeg may open it only as one of these containers and only from
+# the local disk. A playlist or an edit script can name other files on this machine or an address;
+# with the list in place ffmpeg refuses those before it reads anything they point to.
+UPLOAD_FORMATS = ("wav", "mp3", "flac", "ogg", "mov", "matroska")     # mov is also MP4 and M4A; matroska is also WebM
+UPLOAD_INPUT = ["-nostdin", "-protocol_whitelist", "file", "-format_whitelist", ",".join(UPLOAD_FORMATS)]
+
+
+def inspect(ff: str, path: str) -> dict | None:
+    """What an uploaded file holds, or None when it is not a sound or video file this studio reads.
+
+    Returns seconds (0.0 when the header gives no length), audio (has a sound stream), mono (that
+    stream has one channel), video (has a picture that is not cover art) and the picture's width and
+    height as stored. Only lines ffmpeg itself indents by two spaces are read: a tag inside the file
+    is printed deeper, so a title that says "Duration: ..." changes nothing.
+    """
+    try:
+        text = subprocess.run([ff, "-hide_banner", *UPLOAD_INPUT, "-i", path], capture_output=True,
+                              encoding="utf-8", errors="replace", timeout=120).stderr
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    opened = re.search(r"^Input #0, (\S+), from ", text, re.M)
+    if not opened or opened[1].split(",")[0] not in UPLOAD_FORMATS:
+        return None
+    length = re.search(r"^  Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", text, re.M)
+    streams = re.findall(r"^  Stream #0:\d+.*$", text, re.M)
+    pictures = [s for s in streams if ": Video: " in s and "(attached pic)" not in s]
+    size = re.search(r", (\d+)x(\d+)(?=[ ,]|$)", pictures[0]) if pictures else None
+    sounds = [s for s in streams if ": Audio: " in s]
+    return {
+        "seconds": int(length[1]) * 3600 + int(length[2]) * 60 + float(length[3]) if length else 0.0,
+        "audio": bool(sounds),
+        "mono": bool(sounds) and bool(re.search(r" Hz, (?:mono|1 channels)(?:,|$)", sounds[0])),
+        "video": bool(size),
+        "width": int(size[1]) if size else None,
+        "height": int(size[2]) if size else None,
+    }
+
+
+def bring_in(ff: str, source: str, target: str, found: dict, picture: bool, limit: float) -> bool:
+    """Make this studio's own copy of an uploaded file, given what inspect() found in it.
+
+    The file as sent is never kept. With a picture the copy is H.264 and AAC in an MP4, turned
+    upright, with square pixels, at FPS frames a second and the size frame_size() gives (at most
+    MAX_SIDE on the long side). Without one it is 48 kHz stereo WAV. Tags, chapters, subtitles and
+    attachments are left behind, and nothing after `limit` seconds is written.
+    Returns False when ffmpeg could not do it.
+    """
+    args = [*UPLOAD_INPUT, "-i", source, "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1", "-t", f"{limit:.3f}"]
+    # ffmpeg's own mono-to-stereo mix takes 3 dB off each side. Copying the one channel to both keeps the level.
+    both_sides = ["-af", "pan=stereo|c0=c0|c1=c0"] if found.get("mono") else []
+    if picture:
+        wide = "iw*sar"                                           # the width as it is shown, not as it is stored
+        shrink = f"min(1,{MAX_SIDE}/max({wide},ih))"
+        fit = f"scale=w='max(2,trunc({wide}*{shrink}/2)*2)':h='max(2,trunc(ih*{shrink}/2)*2)',setsar=1"
+        args += ["-map", "0:V:0", "-vf", fit, *VIDEO]             # V: a real picture, never cover art
+        args += ["-map", "0:a:0", *both_sides, *AUDIO] if found.get("audio") else ["-an"]
+        args += ["-movflags", "+faststart"]
+    else:
+        args += ["-map", "0:a:0", "-vn", *both_sides, "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2"]
+    try:
+        done = subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-y", *args, target],
+                              capture_output=True, timeout=3600)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return done.returncode == 0 and os.path.exists(target)

@@ -158,6 +158,14 @@
         <button type="button" data-show="movie" aria-pressed="false">Movies</button>
       </div>
       <span id="count-label"></span>
+      <div class="own">
+        <button type="button" class="own-pick" id="ownPick" aria-describedby="ownHint">Add your own</button>
+        <input id="ownFile" type="file" multiple hidden aria-label="Files to add to the reel"
+          accept="audio/*,video/*,image/*,.flac,.m4a,.mka,.mkv,.mov,.ogg,.opus,.webm">
+        <label class="check"><input type="checkbox" id="ownSpeech" aria-describedby="ownHint"> <span>Sound I add is a voiceover</span></label>
+        <p class="hint" id="ownHint">Songs, footage and pictures from this computer join the reel as takes. Sound joins as music unless you tick the box.</p>
+        <p class="hint status" id="ownStatus" role="status" hidden></p>
+      </div>
     </div>
     <section class="arena" id="arena" aria-label="Arena" hidden>
       <div class="cut-head">

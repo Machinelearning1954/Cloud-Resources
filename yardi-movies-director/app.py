@@ -11,11 +11,12 @@ import queue
 import random
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import uuid
 
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, Request, jsonify, request, send_from_directory
 
 import arena
 import audio
@@ -29,8 +30,16 @@ MAX_CONTEXT = 1000
 MAX_SCRIPT = 5000
 MAX_BATCH = 4
 MAX_CLIPS = 60
-MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+MB = 1024 * 1024
+MAX_UPLOAD_BYTES = 25 * MB           # one uploaded picture
 MAX_UPLOAD_SIDE = 2048
+# Your own song and footage. These limits protect the machine; they are not usage caps.
+MAX_MEDIA_BYTES = 500 * MB           # one sound or video file (a four-minute WAV is about 42 MB)
+MAX_SOUND_SECONDS = 15 * 60
+MAX_FOOTAGE_SECONDS = 5 * 60
+MAX_FOOTAGE_SIDE = 8192              # a larger frame can exhaust memory while it is decoded
+NOT_MEDIA = ("That file is not sound or video this studio can read. "
+             "It takes WAV, MP3, FLAC, OGG, M4A, MP4, MOV, MKV and WebM.")
 TRASH_SECONDS = 30       # how long a deleted take can be restored with Undo
 
 
@@ -75,6 +84,28 @@ def read_clip(item) -> tuple[str | None, dict]:
     return item["id"], timing
 
 
+class StudioRequest(Request):
+    """Lets an upload be as large as a song or footage. Every other request keeps the app-wide limit."""
+
+    @property
+    def max_content_length(self):
+        usual = super().max_content_length
+        return max(usual or 0, MAX_MEDIA_BYTES) if self.path == "/api/upload" else usual
+
+
+def sent_bytes(sent) -> int:
+    """The size of one uploaded file. It is measured, because Content-Length covers the whole form."""
+    sent.stream.seek(0, os.SEEK_END)
+    size = sent.stream.tell()
+    sent.stream.seek(0)
+    return size
+
+
+def clock(seconds: float) -> str:
+    """A length as minutes:seconds, for messages."""
+    return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
+
+
 def model_prompt(job: dict) -> str:
     """The text a model is given: the scene as written, then whatever is in the context box."""
     context = job.get("context")
@@ -89,6 +120,7 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
     max_queue = int(os.environ.get("YARDI_MAX_QUEUE", "200"))
 
     app = Flask(__name__, static_folder=os.path.join(here, "static"), static_url_path="/static")
+    app.request_class = StudioRequest
     app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
     app.config["YARDI_OUT"] = out_dir
     engine = engine or pick_engine()
@@ -217,6 +249,7 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             aspects={kind: list(sizes) for kind, sizes in ASPECTS.items()},
             plan={"price": 0, "credits": "unlimited", "subscription": None},
             max_batch=MAX_BATCH,
+            upload={"picture_bytes": MAX_UPLOAD_BYTES, "media_bytes": MAX_MEDIA_BYTES},
         )
 
     @app.post("/api/generate")
@@ -467,14 +500,76 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
         pending.put(job["id"])
         return jsonify(dict(job)), 202
 
+    def upload_media(sent, field):
+        """A song, a voice recording or footage: ffmpeg makes the studio's own copy, and that joins the reel."""
+        exe = movie.ffmpeg_path()
+        if not exe:
+            return jsonify(error="ffmpeg is not installed, so sound and video cannot be added on this machine."), 400
+        speech = str(request.form.get("speech") or "").lower() in ("1", "true", "on", "yes")
+        job_id = uuid.uuid4().hex
+        # The file as sent goes into a dot folder, which /media never serves, under a name chosen here
+        # with no extension. ffmpeg then judges it by what is inside it, not by what it was called.
+        with tempfile.TemporaryDirectory(dir=out_dir, prefix=".up-") as work:
+            raw = os.path.join(work, "sent")
+            sent.save(raw)
+            found = movie.inspect(exe, raw)
+            if not found or not (found["audio"] or found["video"]):
+                return jsonify(error=NOT_MEDIA), 400
+            # The field is the browser's guess from the file name. What is inside the file decides:
+            # a "video" with no picture is kept as sound, and "audio" keeps only the sound.
+            picture = field == "video" and found["video"]
+            if not picture and not found["audio"]:
+                return jsonify(error="That file has no sound in it."), 400
+            limit = MAX_FOOTAGE_SECONDS if picture else MAX_SOUND_SECONDS
+            rule = f"{'Footage' if picture else 'Sound'} can be up to {limit // 60} minutes long."
+            if found["seconds"] > limit:
+                return jsonify(error=f"That file runs for {clock(found['seconds'])}. {rule}"), 400
+            if picture and max(found["width"], found["height"]) > MAX_FOOTAGE_SIDE:
+                return jsonify(error=f"Footage can be up to {MAX_FOOTAGE_SIDE} pixels on its longer side."), 400
+            name = job_id + (".mp4" if picture else ".wav")
+            made = os.path.join(work, name)
+            # The length in a file's header can be missing (recorders that write as they go leave it out)
+            # or wrong, so the copy is what gets measured. It may run one second past the limit, which
+            # is how a file that is longer than it claims is caught.
+            copied = movie.bring_in(exe, raw, made, found, picture, limit + 1)
+            kept = movie.inspect(exe, made) if copied else None
+            if not kept or not kept["seconds"]:
+                return jsonify(error="The studio could not make its own copy of that file. It may be damaged."), 400
+            if kept["seconds"] > limit + 0.5:
+                return jsonify(error=f"That file is too long. {rule}"), 400
+            os.replace(made, os.path.join(out_dir, name))
+        label = os.path.basename(sent.filename or "")[:120]
+        job = {
+            "id": job_id, "model": "upload", "model_name": "Your upload",
+            "status": "done", "progress": 1.0, "created": time.time(),
+            "file": name, "uploaded": True, "seconds": round(kept["seconds"], 1),
+        }
+        if picture:
+            job.update(kind="video", media="video", prompt=label or "Uploaded footage",
+                       aspect=f"{kept['width']}×{kept['height']}", width=kept["width"], height=kept["height"])
+        else:
+            # Sound joins as music unless the person says it is speech, so the right movie track takes it.
+            job.update(kind="voice" if speech else "music", media="audio", aspect="",
+                       prompt=label or ("Uploaded voice recording" if speech else "Uploaded song"))
+        with lock:
+            jobs[job_id] = job
+            save_library()
+        return jsonify(dict(job)), 201
+
     @app.post("/api/upload")
     def upload():
-        """Add your own picture to the reel so it can be used as a start frame."""
+        """Add your own file to the reel: a picture, a song, a voice recording or footage."""
         from PIL import Image, UnidentifiedImageError
 
-        sent = request.files.get("image")
-        if sent is None:
-            return jsonify(error="Choose an image file."), 400
+        files = [(field, one) for field in ("image", "audio", "video") for one in request.files.getlist(field)]
+        if len(files) != 1:
+            return jsonify(error="Choose one picture, sound or video file."), 400
+        field, sent = files[0]
+        limit, what = (MAX_UPLOAD_BYTES, "Pictures") if field == "image" else (MAX_MEDIA_BYTES, "Sound and video files")
+        if sent_bytes(sent) > limit:
+            return jsonify(error=f"{what} are limited to {limit // MB} MB."), 413
+        if field != "image":
+            return upload_media(sent, field)
         try:
             with Image.open(sent.stream) as img:
                 img = img.convert("RGB")
@@ -498,7 +593,7 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
 
     @app.errorhandler(413)
     def too_large(_error):
-        return jsonify(error=f"Uploads are limited to {MAX_UPLOAD_BYTES // (1024 * 1024)} MB."), 413
+        return jsonify(error=f"Uploads are limited to {request.max_content_length // MB} MB."), 413
 
     @app.get("/api/jobs")
     def list_jobs():

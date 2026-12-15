@@ -806,6 +806,68 @@ $("startUpload").addEventListener("change", async () => {
 });
 $("startClear").onclick = () => { state.start = null; renderControls(); };
 
+/* ---------- Add your own ---------- */
+
+// The line under the button: `text` says what happened, and `problems` follows it in the colour for
+// things that went wrong. The line is hidden while there is nothing to say.
+function setOwnStatus(text, problems = "") {
+  const parts = [];
+  if (text) parts.push(problems ? `${text} ` : text);
+  if (problems) parts.push(el("span", { className: "problem", textContent: problems }));
+  $("ownStatus").replaceChildren(...parts);
+  $("ownStatus").hidden = parts.length === 0;
+}
+
+// Which upload field a file goes in. This is only the browser's guess from the file's name. The server
+// looks inside the file and has the last word, so an unknown type is sent as video and sorted out there.
+function ownField(file) {
+  if (file.type.startsWith("image/")) return "image";
+  return file.type.startsWith("audio/") ? "audio" : "video";
+}
+
+// Sends the chosen files one at a time, so the status line can say which one the studio is working on.
+async function addOwn(files) {
+  const limits = state.config.upload;
+  const added = [];
+  const problems = [];
+  $("ownPick").disabled = true;
+  for (const [i, file] of files.entries()) {
+    const field = ownField(file);
+    const most = field === "image" ? limits.picture_bytes : limits.media_bytes;
+    if (file.size > most) {      // said here, so a file that is too large is never sent
+      const what = field === "image" ? "Pictures" : "Sound and video files";
+      problems.push(`${file.name} was not added. ${what} are limited to ${Math.floor(most / 1048576)} MB.`);
+      continue;
+    }
+    const which = files.length > 1 ? `${i + 1} of ${files.length}: ` : "";
+    setOwnStatus(`Adding ${which}${file.name}. The studio makes its own copy, so a long file takes a while.`);
+    const form = new FormData();
+    form.append(field, file);
+    if ($("ownSpeech").checked) form.append("speech", "1");
+    try {
+      const job = await api("/api/upload", { method: "POST", body: form });
+      state.jobs.set(job.id, job);
+      // A new take must not land out of sight behind the reel's filter.
+      if (!shown(job)) document.querySelector('#filter button[data-show="all"]').click();
+      renderTakes();
+      added.push(file.name);
+    } catch (e) {
+      const why = e instanceof TypeError ? "The studio server could not be reached." : e.message;
+      problems.push(`${file.name} was not added. ${why}`);
+    }
+  }
+  $("ownPick").disabled = false;
+  const done = added.length > 1 ? `Added ${added.length} files to the reel.` : added.length ? `Added ${added[0]} to the reel.` : "";
+  setOwnStatus(done, problems.join(" "));
+}
+
+$("ownPick").onclick = () => $("ownFile").click();
+$("ownFile").addEventListener("change", () => {
+  const files = [...$("ownFile").files];
+  $("ownFile").value = "";       // so the same file can be chosen again
+  if (files.length) addOwn(files);
+});
+
 document.querySelectorAll(".seg button").forEach((b) => {
   b.onclick = () => { state.kind = b.dataset.kind; renderControls(); };
 });

@@ -1,4 +1,7 @@
+import io
 import os
+import re
+import subprocess
 import sys
 import time
 
@@ -578,3 +581,429 @@ def test_elo_leaderboard():
     assert (x["wins"], x["losses"], x["ties"]) == (2, 0, 1) and x["rating"] > 1000 > rows[2]["rating"]
     assert sum(r["rating"] for r in rows) in range(2998, 3003)       # Elo is zero-sum, up to rounding
     assert arena.leaderboard([battle("x", "y", "a", 1)], names)["video"][0]["rating"] == 1016
+
+
+# ---------- Your own song and footage ----------
+
+SINE = ["-f", "lavfi", "-i", "sine=f=440:d=2"]                           # ffmpeg's test tone peaks at 1/8 of full scale
+SMALL = ["-f", "lavfi", "-i", "color=c=0x2060C0:s=320x240:r=30:d=2"]
+H264 = ["-c:v", "libx264", "-pix_fmt", "yuv420p"]
+
+
+@pytest.fixture
+def src(tmp_path_factory):
+    """A folder for the files a test uploads, kept apart from the studio's output folder."""
+    return tmp_path_factory.mktemp("src")
+
+
+def tone_wav(seconds=3.0, rate=22050, freq=440.0, level=0.5, right=None):
+    """A WAV of one steady tone, written with the wave module. Mono, or stereo with `right` Hz on the right side."""
+    import math
+    import struct
+    import wave
+
+    sides = [freq] if right is None else [freq, right]
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(len(sides)); w.setsampwidth(2); w.setframerate(rate)
+        w.writeframes(b"".join(struct.pack("<h", int(32767 * level * math.sin(2 * math.pi * hz * n / rate)))
+                               for n in range(int(seconds * rate)) for hz in sides))
+    buf.seek(0)
+    return buf
+
+
+def pcm_sides(data):
+    """The left and right samples of a 16-bit stereo WAV held in memory."""
+    import wave
+    from array import array
+
+    with wave.open(io.BytesIO(data)) as w:
+        assert (w.getnchannels(), w.getsampwidth()) == (2, 2)
+        pcm = array("h")
+        pcm.frombytes(w.readframes(w.getnframes()))
+    return pcm[0::2], pcm[1::2]
+
+
+def rising(samples):
+    """How many times a signal crosses zero going up: the number of cycles of a steady tone."""
+    return sum(1 for a, b in zip(samples, samples[1:]) if a < 0 <= b)
+
+
+def made_by_ffmpeg(ffmpeg, path, *args):
+    """A test file written by ffmpeg. Skips the test when this ffmpeg build cannot write that kind."""
+    if subprocess.run([ffmpeg, "-v", "error", "-y", *args, str(path)], capture_output=True).returncode != 0:
+        pytest.skip(f"this ffmpeg cannot write {os.path.basename(str(path))}")
+    return str(path)
+
+
+def send(client, field, source, name, **form):
+    """Upload one file. `source` is a path or an open stream; `name` is what the browser would call it."""
+    stream = open(source, "rb") if isinstance(source, str) else source
+    with stream:
+        return client.post("/api/upload", data={field: (stream, name), **form}, content_type="multipart/form-data")
+
+
+def frame_colour(ffmpeg, path, at=0.0):
+    """The average (r, g, b) of the frame `at` seconds into a video, read back with ffmpeg."""
+    raw = subprocess.run([ffmpeg, "-v", "error", "-ss", str(at), "-i", str(path), "-frames:v", "1", "-vf", "scale=1:1",
+                          "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+    return tuple(raw[:3])
+
+
+def sound_level(ffmpeg, path):
+    """The RMS level of a file's sound, from 0 to 1, read back with ffmpeg."""
+    from array import array
+
+    raw = subprocess.run([ffmpeg, "-v", "error", "-i", str(path), "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
+                         capture_output=True, check=True).stdout
+    samples = array("h")
+    samples.frombytes(raw[: len(raw) // 2 * 2])
+    return (sum(v * v for v in samples) / max(1, len(samples))) ** 0.5 / 32768
+
+
+def test_upload_a_song_becomes_a_music_take(client, tmp_path, ffmpeg):
+    import wave
+
+    res = send(client, "audio", tone_wav(seconds=3.0), "Harbour Song.wav")
+    assert res.status_code == 201, res.get_json()
+    take = res.get_json()
+    assert (take["kind"], take["media"], take["model"], take["model_name"]) == ("music", "audio", "upload", "Your upload")
+    assert take["status"] == "done" and take["uploaded"] is True and take["prompt"] == "Harbour Song.wav"
+    assert not take.get("placeholder")                          # a real recording, not a stand-in
+    assert take["file"] == take["id"] + ".wav"                  # the name on disk is the server's, never the client's
+    assert abs(take["seconds"] - 3.0) < 0.05
+    # The studio's own copy, read back: 48 kHz stereo, the same length, the same tone at the same level.
+    data = client.get(f"/media/{take['file']}").data
+    with wave.open(io.BytesIO(data)) as w:
+        assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (48000, 2, 2)
+        assert abs(w.getnframes() / 48000 - 3.0) < 0.02
+    left, right = pcm_sides(data)
+    assert left == right                                        # a mono file plays on both sides,
+    assert abs(max(left) / 32767 - 0.5) < 0.02                  # at the level it came in at,
+    assert abs(rising(left) - 440 * 3) <= 3                     # and is still 440 Hz
+    assert {p.name for p in tmp_path.iterdir()} == {"library.json", take["file"]}   # no file as sent, no work folder
+    again = create_app(out_dir=str(tmp_path), engine=PreviewEngine()).test_client()
+    assert [j["id"] for j in again.get("/api/jobs").get_json()["jobs"]] == [take["id"]]
+    # A stereo song keeps its two sides apart: 440 Hz on the left, 660 Hz on the right.
+    wide = send(client, "audio", tone_wav(seconds=2.0, right=660.0), "wide.wav").get_json()
+    left, right = pcm_sides(client.get(f"/media/{wide['file']}").data)
+    assert abs(rising(left) - 440 * 2) <= 3 and abs(rising(right) - 660 * 2) <= 3
+    assert abs(max(left) / 32767 - 0.5) < 0.02 and abs(max(right) / 32767 - 0.5) < 0.02
+    # The folder a file waits in while it is copied is never served, even if one were left behind.
+    (tmp_path / ".up-left").mkdir()
+    (tmp_path / ".up-left" / "sent").write_bytes(b"a file as sent")
+    assert client.get("/media/.up-left/sent").status_code == 404
+
+
+@pytest.mark.parametrize("name, args, field, kind", [
+    ("a.mp3", [*SINE, "-c:a", "libmp3lame"], "audio", "music"),
+    ("a.flac", [*SINE, "-c:a", "flac"], "audio", "music"),
+    ("a.ogg", [*SINE, "-c:a", "libvorbis"], "audio", "music"),
+    ("a.m4a", [*SINE, "-c:a", "aac"], "audio", "music"),
+    ("v.mp4", [*SMALL, *SINE, *H264, "-c:a", "aac", "-shortest"], "video", "video"),
+    ("v.mov", [*SMALL, *SINE, *H264, "-c:a", "aac", "-shortest"], "video", "video"),
+    ("v.mkv", [*SMALL, *SINE, *H264, "-c:a", "flac", "-shortest"], "video", "video"),
+    ("v.webm", [*SMALL, *SINE, "-c:v", "libvpx", "-c:a", "libvorbis", "-shortest"], "video", "video"),
+    ("sound-only.mp4", [*SINE, "-c:a", "aac"], "video", "music"),        # sent as video, but there is no picture in it
+    ("film.mp4", [*SMALL, *SINE, *H264, "-c:a", "aac", "-shortest"], "audio", "music"),   # sent as audio: only the sound is kept
+])
+def test_upload_reads_each_listed_format_by_its_contents(client, src, ffmpeg, name, args, field, kind):
+    source = made_by_ffmpeg(ffmpeg, src / name, *args)
+    res = send(client, field, source, "untitled")               # the name gives nothing away, so the contents decide
+    assert res.status_code == 201, res.get_json()
+    take = res.get_json()
+    assert take["kind"] == kind and abs(take["seconds"] - 2.0) < 0.25
+    data = client.get(f"/media/{take['file']}").data
+    if kind == "music":
+        assert take["file"].endswith(".wav") and wav_info(data)[1] == 2 and abs(wav_info(data)[0] - 2.0) < 0.25
+    else:
+        assert take["file"].endswith(".mp4") and data[4:8] == b"ftyp" and (take["width"], take["height"]) == (320, 240)
+
+
+def test_upload_footage_becomes_a_video_take(client, tmp_path, src, ffmpeg):
+    import movie
+
+    clip = made_by_ffmpeg(ffmpeg, src / "shot.mp4", "-f", "lavfi", "-i", "color=c=0x2060C0:s=1920x1080:r=30:d=2",
+                          *SINE, *H264, "-c:a", "aac", "-shortest",
+                          "-metadata", "title=Shot on the quay", "-metadata", "location=+17.9712-076.7936/")
+    sent = subprocess.run([ffmpeg, "-hide_banner", "-i", clip], capture_output=True, text=True).stderr
+    assert "Shot on the quay" in sent and "17.9712" in sent      # the file as sent says what it is and where it was shot
+    res = send(client, "video", clip, "shot.mp4")
+    assert res.status_code == 201, res.get_json()
+    take = res.get_json()
+    assert (take["kind"], take["media"], take["model"], take["model_name"]) == ("video", "video", "upload", "Your upload")
+    assert take["uploaded"] is True and not take.get("placeholder") and take["file"] == take["id"] + ".mp4"
+    assert (take["width"], take["height"]) == movie.frame_size(1920, 1080) == (1280, 720)    # the movie cut's own cap
+    assert take["aspect"] == "1280×720" and take["prompt"] == "shot.mp4" and abs(take["seconds"] - 2.0) < 0.25
+    # The studio's own copy, read back with ffmpeg.
+    stored = str(tmp_path / take["file"])
+    told = subprocess.run([ffmpeg, "-hide_banner", "-i", stored], capture_output=True, text=True).stderr
+    assert re.search(r"Video: h264 .*yuv420p.* 1280x720 .* 24 fps", told), told
+    assert re.search(r"Audio: aac .*48000 Hz, stereo", told), told
+    assert "Shot on the quay" not in told and "17.9712" not in told      # the studio's copy does not
+    r, g, b = frame_colour(ffmpeg, stored, 1.0)
+    assert abs(r - 0x20) < 24 and abs(g - 0x60) < 24 and abs(b - 0xC0) < 24      # the same picture
+    assert 0.07 < sound_level(ffmpeg, stored) < 0.11             # the same sound: a 1/8-scale tone has an RMS of 0.088
+    assert {p.name for p in tmp_path.iterdir()} == {"library.json", take["file"]}
+
+
+@pytest.mark.parametrize("picture, shown", [
+    ("color=c=red:s=1080x1920:r=30:d=1", (1080, 1920)),          # upright stays upright: 720 by 1280
+    ("color=c=red:s=2000x1126:r=30:d=1", (2000, 1126)),
+    ("color=c=red:s=1000x562:r=30:d=1", (1000, 562)),            # already small enough, so never enlarged
+    ("color=c=red:s=720x576:r=25:d=1,setsar=16/15", (768, 576)), # stretched pixels: shown 768 wide, stored square
+])
+def test_uploaded_footage_gets_the_movie_frame_size(client, tmp_path, src, ffmpeg, picture, shown):
+    import movie
+
+    clip = made_by_ffmpeg(ffmpeg, src / "clip.mkv", "-f", "lavfi", "-i", picture, *H264)
+    res = send(client, "video", clip, "clip.mkv")
+    assert res.status_code == 201, res.get_json()
+    take = res.get_json()
+    assert (take["width"], take["height"]) == movie.frame_size(*shown)
+    told = subprocess.run([ffmpeg, "-hide_banner", "-i", str(tmp_path / take["file"])], capture_output=True, text=True).stderr
+    assert f" {take['width']}x{take['height']} [SAR 1:1 " in told
+    assert movie.probe(ffmpeg, str(tmp_path / take["file"]))[1] is False      # silent footage stays silent
+
+
+def test_footage_filmed_sideways_is_stored_upright(client, src, ffmpeg):
+    flat = made_by_ffmpeg(ffmpeg, src / "flat.mp4", "-f", "lavfi", "-i", "color=c=red:s=1920x1080:r=30:d=1", *H264)
+    # What a phone held upright writes: wide frames, and a note to turn them a quarter turn.
+    turned = made_by_ffmpeg(ffmpeg, src / "phone.mp4", "-display_rotation", "90", "-i", flat, "-c", "copy")
+    take = send(client, "video", turned, "phone.mp4").get_json()
+    assert (take["width"], take["height"]) == (720, 1280), take
+
+
+def test_upload_refuses_what_is_not_a_song_or_footage(client, tmp_path, src, ffmpeg):
+    secret = src / "secret.wav"
+    secret.write_bytes(tone_wav(seconds=1.0).read())
+    red = ["-f", "lavfi", "-i", "color=c=red:s=64x48:r=10:d=1"]
+    avi = made_by_ffmpeg(ffmpeg, src / "clip.avi", *red, "-c:v", "mpeg4")
+    aiff = made_by_ffmpeg(ffmpeg, src / "tone.aiff", *SINE)
+    silent = made_by_ffmpeg(ffmpeg, src / "silent.mkv", *red, *H264)
+    refused = [
+        ("audio", b"just some words, not a song\n", "song.mp3"),         # a text file with a song's name
+        ("video", b"<script>alert(1)</script>", "clip.mp4"),
+        ("video", png_bytes().read(), "frame.mp4"),                       # a picture is not footage
+        ("audio", b"", "empty.wav"),
+        # Lists that name another file on this machine. ffmpeg must not open what they point to.
+        ("audio", f"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1.0,\n{secret}\n#EXT-X-ENDLIST\n".encode(), "list.m3u8"),
+        ("audio", f"ffconcat version 1.0\nfile '{secret}'\nduration 1\n".encode(), "list.ffconcat"),
+        # Real sound and video that ffmpeg can read, in containers that are not on the studio's list.
+        ("video", open(avi, "rb").read(), "clip.avi"),
+        ("audio", open(aiff, "rb").read(), "tone.aiff"),
+    ]
+    for field, data, name in refused:
+        res = send(client, field, io.BytesIO(data), name)
+        assert res.status_code == 400 and "not sound or video" in res.get_json()["error"], name
+    res = send(client, "audio", silent, "silent.mkv")
+    assert res.status_code == 400 and "no sound" in res.get_json()["error"]
+    two = client.post("/api/upload", data={"audio": (tone_wav(1.0), "a.wav"), "video": (tone_wav(1.0), "b.wav")},
+                      content_type="multipart/form-data")
+    assert two.status_code == 400 and "one" in two.get_json()["error"]
+    assert client.get("/api/jobs").get_json()["jobs"] == []
+    assert list(tmp_path.iterdir()) == []                        # nothing kept: no take, no file as sent, no work folder
+
+
+def test_a_playlist_is_refused_before_ffmpeg_follows_it(tmp_path, ffmpeg):
+    import movie
+
+    secret = tmp_path / "secret.wav"
+    secret.write_bytes(tone_wav(seconds=1.0).read())
+    playlist = tmp_path / "list.m3u8"          # under its own name, which is the easiest case for ffmpeg to recognise
+    playlist.write_text(f"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1.0,\n{secret}\n#EXT-X-ENDLIST\n")
+    plain = subprocess.run([ffmpeg, "-hide_banner", "-i", str(playlist)], capture_output=True, text=True).stderr
+    if "Audio:" not in plain:
+        pytest.skip("this ffmpeg does not follow such a playlist in the first place")
+    assert movie.inspect(ffmpeg, str(playlist)) is None
+    copy = tmp_path / "copy.wav"
+    assert movie.bring_in(ffmpeg, str(playlist), str(copy), {"audio": True}, False, 10.0) is False and not copy.exists()
+    assert movie.inspect(ffmpeg, str(secret))["audio"] is True   # the sound file itself is fine; only the list is refused
+
+
+def test_tags_cover_art_and_missing_lengths_do_not_mislead(client, tmp_path, src, ffmpeg):
+    import movie
+
+    # A song with cover art, and a title written to look like ffmpeg's own report of a 99-hour video.
+    (src / "cover.png").write_bytes(png_bytes((64, 64)).read())
+    song = made_by_ffmpeg(ffmpeg, src / "song.flac", *SINE, "-i", str(src / "cover.png"),
+                          "-map", "0:a", "-map", "1:v", "-c:a", "flac", "-c:v", "png", "-disposition:v", "attached_pic",
+                          "-metadata", "title=Duration: 99:00:00.00, start: 0.0\n  Stream #0:9: Video: h264, 640x360, 24 fps")
+    seen = subprocess.run([ffmpeg, "-hide_banner", "-i", song], capture_output=True, text=True).stderr
+    assert "Duration: 99:00:00.00" in seen and "(attached pic)" in seen       # the trap is really in the file
+    res = send(client, "video", song, "song.flac")
+    assert res.status_code == 201, res.get_json()
+    take = res.get_json()
+    assert (take["kind"], take["media"]) == ("music", "audio")   # cover art is not footage
+    assert abs(take["seconds"] - 2.0) < 0.05                     # measured from the copy, not believed from the tag
+    kept = subprocess.run([ffmpeg, "-hide_banner", "-i", str(tmp_path / take["file"])], capture_output=True, text=True).stderr
+    assert "99:00:00" not in kept and "Video:" not in kept       # neither the tag nor the cover is in the copy
+    # A recorder that writes as it goes leaves the length out of the header. The copy is measured instead.
+    live = src / "recording.mka"
+    live.write_bytes(subprocess.run([ffmpeg, "-v", "error", *SINE, "-c:a", "flac", "-f", "matroska", "-"],
+                                    capture_output=True, check=True).stdout)
+    assert movie.inspect(ffmpeg, str(live))["seconds"] == 0.0
+    res = send(client, "audio", str(live), "recording.webm", speech="1")
+    assert res.status_code == 201, res.get_json()
+    assert res.get_json()["kind"] == "voice" and abs(res.get_json()["seconds"] - 2.0) < 0.05
+
+
+def test_upload_length_and_frame_limits(client, tmp_path, src, ffmpeg, monkeypatch):
+    import struct
+
+    import app as app_module
+    import audio
+    import movie
+
+    monkeypatch.setattr(app_module, "MAX_SOUND_SECONDS", 2)
+    monkeypatch.setattr(app_module, "MAX_FOOTAGE_SECONDS", 1)
+    res = send(client, "audio", tone_wav(seconds=3.0), "long.wav")
+    assert res.status_code == 400 and "runs for 0:03" in res.get_json()["error"] and "Sound can be up to" in res.get_json()["error"]
+    clip = made_by_ffmpeg(ffmpeg, src / "clip.mkv", *SMALL, *H264)
+    res = send(client, "video", clip, "clip.mkv")
+    assert res.status_code == 400 and "Footage can be up to" in res.get_json()["error"]
+    # A header that claims one second on a six-second file. The copy stops just past the limit and is measured.
+    honest = open(made_by_ffmpeg(ffmpeg, src / "six.mka", "-f", "lavfi", "-i", "sine=f=440:d=6", "-c:a", "flac"), "rb").read()
+    at = honest.index(b"\x44\x89\x88")                           # Matroska's Duration: an 8-byte float, in milliseconds
+    assert abs(struct.unpack(">d", honest[at + 3:at + 11])[0] - 6000) < 50
+    claim = src / "claim.mka"
+    claim.write_bytes(honest[:at + 3] + struct.pack(">d", 1000.0) + honest[at + 11:])
+    assert movie.inspect(ffmpeg, str(claim))["seconds"] == 1.0   # ffmpeg believes the header
+    res = send(client, "audio", str(claim), "claim.mka")
+    assert res.status_code == 400 and "too long" in res.get_json()["error"]
+    cut = src / "cut.wav"                                        # and the copy itself never runs past what it is given
+    assert movie.bring_in(ffmpeg, str(claim), str(cut), movie.inspect(ffmpeg, str(claim)), False, 1.5) is True
+    assert abs(audio.wav_seconds(str(cut)) - 1.5) < 0.02
+    # A frame larger than the studio will decode.
+    monkeypatch.setattr(app_module, "MAX_FOOTAGE_SECONDS", 60)
+    monkeypatch.setattr(app_module, "MAX_FOOTAGE_SIDE", 300)
+    res = send(client, "video", clip, "clip.mkv")
+    assert res.status_code == 400 and "300 pixels" in res.get_json()["error"]
+    monkeypatch.setattr(app_module, "MAX_FOOTAGE_SIDE", 320)
+    kept = send(client, "video", clip, "clip.mkv")
+    assert kept.status_code == 201                               # at the limit is fine
+    assert [j["id"] for j in client.get("/api/jobs").get_json()["jobs"]] == [kept.get_json()["id"]]
+    assert {p.name for p in tmp_path.iterdir()} == {"library.json", kept.get_json()["file"]}     # the refused files left nothing
+
+
+def test_upload_size_limits(client, tmp_path, ffmpeg, monkeypatch):
+    import random
+    import wave
+
+    from PIL import Image
+
+    import app as app_module
+
+    limits = client.get("/api/config").get_json()["upload"]
+    assert limits == {"picture_bytes": 25 * 1024 * 1024, "media_bytes": 500 * 1024 * 1024}
+    # A song larger than the picture limit: 26 MB of 44.1 kHz stereo WAV, a little over two and a half minutes.
+    big = io.BytesIO()
+    with wave.open(big, "wb") as w:
+        w.setnchannels(2); w.setsampwidth(2); w.setframerate(44100)
+        w.writeframes(bytes(26 * 1024 * 1024))
+    assert big.tell() > limits["picture_bytes"]
+    big.seek(0)
+    res = send(client, "audio", io.BytesIO(big.getvalue()), "side-one.wav")
+    assert res.status_code == 201, res.get_json()
+    assert abs(res.get_json()["seconds"] - 26 * 1024 * 1024 / 4 / 44100) < 0.1
+    # Only the upload route takes a body that large. Any other request keeps the old limit.
+    padded = client.post("/api/generate", data=b'{"model": "z-image-turbo", "prompt": "' + b"x" * (26 * 1024 * 1024) + b'"}',
+                         content_type="application/json")
+    assert padded.status_code == 413 and "25 MB" in padded.get_json()["error"]
+    # Pictures keep their own, smaller limit, and it does not apply to sound.
+    monkeypatch.setattr(app_module, "MAX_UPLOAD_BYTES", 2000)
+    noise = io.BytesIO()
+    Image.frombytes("RGB", (64, 64), random.Random(1).randbytes(64 * 64 * 3)).save(noise, "PNG")
+    assert noise.tell() > 2000
+    noise.seek(0)
+    res = send(client, "image", noise, "noise.png")
+    assert res.status_code == 413 and "Pictures are limited" in res.get_json()["error"]
+    assert send(client, "audio", tone_wav(seconds=1.0), "tone.wav").status_code == 201
+    # With a smaller limit for sound, the same small file is refused by name,
+    monkeypatch.setattr(app_module, "MAX_MEDIA_BYTES", 2000)
+    res = send(client, "audio", tone_wav(seconds=1.0), "tone.wav")
+    assert res.status_code == 413 and "Sound and video files are limited" in res.get_json()["error"]
+    # and the 26 MB song is now over the limit for the whole request, so it is refused before it is read.
+    res = send(client, "audio", io.BytesIO(big.getvalue()), "side-one.wav")
+    assert res.status_code == 413 and "Uploads are limited to 25 MB" in res.get_json()["error"]
+    assert len(client.get("/api/jobs").get_json()["jobs"]) == 2
+
+
+def test_uploaded_song_and_footage_cut_into_a_movie(client, tmp_path, src, ffmpeg):
+    from PIL import Image
+
+    import movie
+
+    # Two seconds of red, then two of blue, so a trim and a last frame can be told apart by colour.
+    clip = made_by_ffmpeg(ffmpeg, src / "shot.mkv", "-f", "lavfi", "-i", "color=c=red:s=320x240:r=24:d=2",
+                          "-f", "lavfi", "-i", "color=c=blue:s=320x240:r=24:d=2",
+                          "-filter_complex", "[0:v][1:v]concat=n=2:v=1[v]", "-map", "[v]", *H264)
+    shot = send(client, "video", clip, "shot.mkv").get_json()
+    song = send(client, "audio", tone_wav(seconds=6.0), "song.wav").get_json()
+    talk = send(client, "audio", tone_wav(seconds=2.0, freq=220.0), "talk.wav", speech="yes").get_json()
+    assert abs(shot["seconds"] - 4.0) < 0.25 and song["kind"] == "music" and talk["kind"] == "voice"
+
+    def cut(**body):
+        res = client.post("/api/movie", json=body)
+        assert res.status_code == 202, res.get_json()
+        film = wait(client, res.get_json()["id"], timeout=90)
+        assert film["status"] == "done", film
+        return film, str(tmp_path / film["file"])
+
+    # Trimmed to one second starting 2.5 s in, with the song as the soundtrack at full volume.
+    film, path = cut(clips=[{"id": shot["id"], "start": 2.5, "length": 1}], music=song["id"], music_volume=1.0)
+    assert film["placeholder"] is False                          # every part of it is real media
+    assert abs(movie.probe(ffmpeg, path)[0] - 1.0) < 0.2
+    r, g, b = frame_colour(ffmpeg, path, 0.5)
+    assert b > 150 and r < 80                                    # the trim starts inside the blue half
+    assert 0.28 < sound_level(ffmpeg, path) < 0.42               # the song is what is heard: a half-scale tone has an RMS of 0.35
+    plain, plain_path = cut(clips=[shot["id"]])
+    assert abs(plain["seconds"] - 4.0) < 0.3 and sound_level(ffmpeg, plain_path) < 0.01      # silent footage, no soundtrack
+    r, g, b = frame_colour(ffmpeg, plain_path, 0.5)
+    assert r > 150 and b < 80                                    # untrimmed, it opens on the red half
+    spoken, spoken_path = cut(clips=[shot["id"]], voice=talk["id"])
+    assert spoken["voice_file"] == talk["file"] and 0.2 < sound_level(ffmpeg, spoken_path) < 0.3   # two seconds of it in four
+    # A film that also uses a placeholder take is still flagged as one.
+    still = make(client, model="z-image-turbo", prompt="a harbour")
+    mixed, _ = cut(clips=[shot["id"], still["id"]], music=song["id"], still_seconds=1)
+    assert mixed["placeholder"] is True
+    # Continue: the last frame of the footage is from its blue half, and it is not a placeholder.
+    res = client.post(f"/api/jobs/{shot['id']}/last-frame", json={})
+    assert res.status_code == 201, res.get_json()
+    picture = res.get_json()
+    assert picture["placeholder"] is False and picture["continued_from"] == shot["id"]
+    with Image.open(io.BytesIO(client.get(f"/media/{picture['file']}").data)) as img:
+        r, g, b = img.convert("RGB").getpixel((img.width // 2, img.height // 2))
+    assert b > 150 and r < 80
+    # Master: the song comes out at the streaming level.
+    res = client.post(f"/api/jobs/{song['id']}/master", json={"preset": "music"})
+    assert res.status_code == 201, res.get_json()
+    assert res.get_json()["placeholder"] is False and abs(res.get_json()["lufs"] - (-14.0)) <= 1.5
+    # Delete and Undo work as they do for any take.
+    assert client.delete(f"/api/jobs/{song['id']}").get_json()["undo"] is True
+    assert client.get(f"/media/{song['file']}").status_code == 404
+    assert client.post(f"/api/jobs/{song['id']}/restore").status_code == 200
+    assert client.get(f"/media/{song['file']}").data[:4] == b"RIFF"
+
+
+def test_an_uploaded_click_track_sets_the_beat_of_the_cut(client, ffmpeg):
+    import math
+    import struct
+    import wave
+
+    rate, click = 22050, io.BytesIO()                            # ten seconds of clicks at exactly 120 beats per minute
+    with wave.open(click, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+        frames = bytearray()
+        for n in range(rate * 10):
+            since_beat = (n % (rate // 2)) / rate
+            frames += struct.pack("<h", int(20000 * math.exp(-since_beat * 40) * math.sin(2 * math.pi * 880 * since_beat)))
+        w.writeframes(bytes(frames))
+    click.seek(0)
+    track = send(client, "audio", click, "click.wav").get_json()
+    still = make(client, model="z-image-turbo", prompt="a kite")
+    body = {"clips": [{"id": still["id"], "hold": 2.2}, {"id": still["id"], "hold": 1.3}], "music": track["id"], "beat_sync": True}
+    film = wait(client, client.post("/api/movie", json=body).get_json()["id"], timeout=90)
+    assert film["status"] == "done", film
+    assert abs(film["bpm"] - 120) < 2                            # found in the studio's copy of the upload
+    assert abs(film["seconds"] - 3.5) < 0.3                      # 2.2 s snaps to 4 beats (2 s), 1.3 s to 3 beats (1.5 s)

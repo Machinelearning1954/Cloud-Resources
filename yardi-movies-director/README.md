@@ -23,6 +23,13 @@ your electricity.
   Each clip can be moved earlier or later. A still can be held 1 to 15 seconds, and
   a video can be trimmed with a start and a length. Tick "Open with a title card"
   to put the title on screen first, and add end credits to close the film.
+- **Bring your own song and footage**: press "Add your own" above the reel and
+  choose one or more files from this computer. A song joins the reel as a music
+  take, footage as a video take and a picture as an image take. From there they
+  work like any other take: "Use as soundtrack", "Master", "Add to movie",
+  "Continue" and "Cut to the beat" all apply. Tick "Sound I add is a voiceover"
+  first when the sound is speech, and it joins as a voice take instead.
+  See [Your own files](#your-own-files) for the formats and limits.
 - **Animate a picture**: press "Animate" on any image take, or upload your own
   picture, and Wan 2.2, LTX-2 or LTX-Video uses it as the first frame of the clip.
 - **Arena battles**: tick "Arena battle" in Video or Image mode and two of your
@@ -119,6 +126,34 @@ include one yet.
 The states, copy, error messages and accessibility notes are in
 [docs/context-and-speech.md](docs/context-and-speech.md).
 
+## Your own files
+
+"Add your own" reads WAV, MP3, FLAC, OGG, M4A, MP4, MOV, MKV and WebM, plus the
+picture formats the start frame already took. It needs ffmpeg for sound and
+video. The studio decides what a file is by looking inside it, not by its name
+or extension: a file with a picture becomes a video take, a file with only sound
+becomes a sound take, and cover art in a song is not treated as footage.
+
+The studio keeps its own copy and never the file as you sent it:
+
+- Sound becomes 48 kHz stereo WAV at the level it came in at. A mono file plays
+  on both sides.
+- Footage becomes H.264 video with AAC sound in an MP4, at 24 frames a second and
+  no larger than 1280 pixels on its longer side. A 4K clip is therefore stored
+  smaller than it arrived. Footage filmed with the phone turned is stored upright.
+- Tags such as the title and the location are not copied.
+
+Limits, which protect the machine and are not usage caps: sound up to 15 minutes,
+footage up to 5 minutes, 500 MB for a sound or video file and 25 MB for a
+picture. A file over a limit is refused with a message that names the limit.
+
+Your own files are real media, so they are never marked as placeholders. A film
+cut only from them is not marked either; a film that also uses a placeholder take
+still is.
+
+Not covered yet: AIFF, AVI and raw AAC files are refused. HDR footage has not
+been tried, and nothing here tone-maps it.
+
 ## Arena
 
 The arena is a blind test between the models installed on your machine, in the
@@ -208,7 +243,7 @@ authentication before exposing it to a network.
 | POST   | `/api/jobs/<id>/master` | `{preset: "vocal", "music" or "music-quiet"}` → a mastered copy with its measured loudness |
 | POST   | `/api/jobs/<id>/last-frame` | A picture of the final frame of a finished video take |
 | POST   | `/api/movie`       | `{clips: [take ids], voice, music, music_volume, still_seconds, title}` → one MP4 |
-| POST   | `/api/upload`      | Multipart `image`: adds a picture to the reel as a start frame (25 MB max) |
+| POST   | `/api/upload`      | Multipart, one file in `image`, `audio` or `video`: adds it to the reel as an image, music or video take. `speech=1` makes sound a voice take. Pictures up to 25 MB, sound and video up to 500 MB |
 | GET    | `/api/jobs`        | Every take, newest first                            |
 | GET    | `/api/jobs/<id>`   | One take with status and progress                   |
 | DELETE | `/api/jobs/<id>`   | Remove a take and its file                          |
@@ -220,7 +255,8 @@ pip install pytest && pytest -q
 ```
 
 The suite drives the full request → queue → render → library flow on the
-preview engine, and cuts real movies with ffmpeg. The model paths have not
+preview engine, and cuts real movies with ffmpeg. It uploads sound and video in
+each listed format and reads the studio's copies back. The model paths have not
 been run, since they need the weights (and, except for Kokoro, a GPU): the
 picture, video and music pipelines follow the signatures in diffusers 0.42,
 and the voice path follows the `kokoro` 0.7 package.
