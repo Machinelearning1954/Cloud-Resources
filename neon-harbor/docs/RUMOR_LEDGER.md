@@ -1509,6 +1509,19 @@ binding.)
   real-world live data or real cameras (rule 6, wall 1). The checkout is outside the repository.
 - **Close:** REFERENCE + POLICY. Nothing adopted.
 
+## Row 124 — User directive: "Improve it"
+
+- **Class:** ADOPT
+- **Reading.** Sent after row 123's repository, which is not the user's to change; taken to mean the game. The
+  user was told so.
+- **ADOPT:** the chosen runner and camera shot are remembered in the browser (`nh-runner`, `nh-shot` in
+  `src/main.js`), as the glasses view already was. A missing or damaged value falls back to Imani and the Follow
+  shot. Nothing else is stored, and nothing leaves the device.
+- **Checked:** a new browser check chooses the third runner and the Skyline shot, reloads and finds both, then
+  writes bad values and finds the defaults. Build check, 30 of 30 rule tests, 38 of 38 browser checks, 21 of 21
+  lock checks, doctor, red-team scan.
+- **Close:** ADOPT.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.

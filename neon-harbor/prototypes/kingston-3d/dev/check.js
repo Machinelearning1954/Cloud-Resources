@@ -129,6 +129,12 @@ const ok = (name, pass, detail) => { results.push([!!pass, name, detail]); };
     s.player.x = 240; s.player.y = 1425; s.t = NH.sim.config.clockSeconds.value * 0.97; s.heat = 0; g.step(2); g.render(0.016);
     return { day, total: s.peds.length, night: g.crowd, gone: s.peds.filter((q) => q.gone).length, near: s.peds.filter((q) => q.gone && Math.hypot(q.x - 240, q.y - 1425) <= 300).length }; });
   ok("the crowd thins at night, and nobody vanishes close to the player", crowd.day === crowd.total && crowd.gone === crowd.total - 2 && crowd.night === crowd.total - crowd.gone + crowd.near, JSON.stringify(crowd));
+  await p.evaluate(() => { const g = window.game; g.choose(2); g.setAngle(6); });
+  await p.reload(); await p.waitForFunction(() => window.game && document.getElementById("who"), null, { timeout: 20000 }).catch(() => {});
+  const mem = await p.evaluate(() => ({ hero: window.game.hero, shot: window.game.angle, label: document.getElementById("who").textContent, third: NH.sim.CAST[8].name.split(" ")[0] }));
+  await p.evaluate(() => { try { localStorage.setItem("nh-runner", "99"); localStorage.setItem("nh-shot", "x"); } catch (e) {} }); await p.reload(); await p.waitForFunction(() => window.game && document.getElementById("who"), null, { timeout: 20000 }).catch(() => {});
+  const bad = await p.evaluate(() => ({ hero: window.game.hero, shot: window.game.angle }));
+  ok("the chosen runner and camera shot are remembered after a reload, and a damaged value falls back to the defaults", mem.hero === 2 && mem.shot === "Skyline" && mem.label === "Play as: " + mem.third && bad.hero === 0 && bad.shot === "Follow", JSON.stringify({ mem, bad }));
   ok("no errors while checking the added rules and senses", errors.length === 0, errors.join(" | ")); await cx.close();
 
   // 5. other screen shapes: folded cover screen, unfolded inner screen, landscape

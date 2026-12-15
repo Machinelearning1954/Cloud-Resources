@@ -2449,7 +2449,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   let hero = 0, outfits = heroes[0]; heroes.forEach((h) => h.forEach((p) => { p.group.visible = false; })); outfits[0].group.visible = true;
   function player0(cast) { const p = NH.people.make(cast); p.group.scale.setScalar(NH.HERO); walkers.push(p.group); ghost(p.group, "person", "you"); scene.add(p.group); return p; }
   let player = outfits[0];
-  function choose(i) { hero = i; outfits = heroes[i]; wear(0); }
+  const keep = (k, v) => { try { localStorage.setItem(k, String(v)); } catch (e) { /* storage may be blocked */ } };   // small choices remembered in this browser
+  const kept = (k, n) => { try { const v = parseInt(localStorage.getItem(k), 10); return v >= 0 && v < n ? v : 0; } catch (e) { return 0; } };
+  function choose(i) { hero = i; outfits = heroes[i]; wear(0); keep("nh-runner", i); }
   const carried = NH.props.crate(); carried.scale.setScalar(1 / NH.HERO); carried.position.y -= 0.35; player.carry.add(actor(carried));
   function wear(i) { if (player === outfits[i]) return; player.group.visible = false; player = outfits[i]; player.group.visible = true; player.carry.add(carried); }
   sim.LINES.forEach(([x, y]) => { const l = NH.props.clothesline(); NH.put(l, x, y, 0); scene.add(l); });
@@ -2652,7 +2654,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     { name: "Block map", pitch: 88 * Math.PI / 180, half: 34 }     // straight down on most of the block, to plan a whole run
   ];
   let angle = 0;
-  function setAngle(i) { angle = ((i % ANGLES.length) + ANGLES.length) % ANGLES.length; cam.pitch = ANGLES[angle].pitch; cam.half = ANGLES[angle].half; say("View: " + ANGLES[angle].name); }
+  function setAngle(i, quiet) { angle = ((i % ANGLES.length) + ANGLES.length) % ANGLES.length; cam.pitch = ANGLES[angle].pitch; cam.half = ANGLES[angle].half; keep("nh-shot", angle); if (!quiet) say("View: " + ANGLES[angle].name); }
   function cycleAngle() { if (scn === "play") setAngle(angle + 1); }
   // glasses view: the HUD as see-through panels hanging in the street (styles in shell.html). G or the Glasses button; remembered in this browser.
   let glasses = false; try { glasses = localStorage.getItem("nh-glasses") === "1"; } catch (e) { /* storage may be blocked */ }
@@ -2839,6 +2841,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   for (const ev of ["pointerup", "pointercancel"]) cv.addEventListener(ev, (e) => { if (stick && e.pointerId === stick.id) stick = null; });
   $("view").onclick = () => { cycleAngle(); $("view").blur(); };
   $("specs").onclick = () => { setGlasses(!glasses); $("specs").blur(); }; setGlasses(glasses, true);
+  choose(kept("nh-runner", heroes.length)); setAngle(kept("nh-shot", ANGLES.length), true); showCard();   // the runner and camera shot chosen last time
   $("drop").onclick = () => { toggleCrate(); $("drop").blur(); }; $("pause").onclick = pause; $("mute").onclick = () => { setMute(); $("mute").blur(); };
   addEventListener("resize", fit);
 

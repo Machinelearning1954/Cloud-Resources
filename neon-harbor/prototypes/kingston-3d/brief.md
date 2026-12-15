@@ -38,9 +38,10 @@ phone browser. Throwaway code, not the game. Ledger row 80.
   - **Three runners** (rows 93, 107). The title card's "Play as" button steps through Imani,
     Tavian 'Leaf' Wedderburn and Kadeen 'Sorrel' Brissett. The last two are fictional characters
     in the style of photographs the user sent, not portraits (name checks in rows 93 and 107).
-    Each has two shirts for the clothesline change. The choice is made before the first Start: the title
+    Each has two shirts for the clothesline change. The runner and the camera shot chosen last are
+    remembered in the browser (row 124). The choice is made before the first Start: the title
     card is not shown again, so Restart, Play again and Try again keep the runner and put the
-    first shirt back on. The choice is not saved.
+    first shirt back on.
 - **Senses** (row 91). The phone vibrates on pickup, delivery, being seen, a rise in heat tier,
   a shirt change, a dub plate, a win and a loss (silent when sound is muted, nothing on
   browsers without vibration). The camera jolts for about half a second when you are seen,
