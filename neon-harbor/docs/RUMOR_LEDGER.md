@@ -1484,9 +1484,19 @@ binding.)
   scan. Not seen on a phone.
 - **Close:** ADOPT.
 
+## Row 122 — User directive: an Instagram reel link, "integrate this"
+
+- **Class:** PENDING
+- **Received (2026-12-15, verbatim):** "https://www.instagram.com/reel/Dg8yrs8qZ4u/ integrate this" (a tracking
+  parameter is left off the link).
+- **Status.** As with row 96, a reel link cannot be opened from the session: it needs a signed-in account.
+  Nothing is known about what it shows. The user was asked for a screenshot or a description.
+- **Close:** PENDING. The four walls apply to whatever it shows.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
+- **Row 122** — reel link, awaiting a screenshot or a description.
 - **Row 116** — Google document link, awaiting pasted text or access.
 - **Row 96** — reel link, awaiting a description or a screenshot.
 - **Row 99** — a district-lens map is an open idea; the user picks the game and district set.
