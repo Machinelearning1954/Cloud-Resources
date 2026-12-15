@@ -1493,6 +1493,22 @@ binding.)
   Nothing is known about what it shows. The user was asked for a screenshot or a description.
 - **Close:** PENDING. The four walls apply to whatever it shows.
 
+## Row 123 — User directive: a live-globe application repository, "integrate this into my LLM"
+
+- **Class:** REFERENCE (read, not installed) + POLICY (rule 6)
+- **Received (2026-12-15, verbatim):** "https://github.com/bilawalsidhu/gods-eye-view … integrate this into my LLM."
+  The link carried a token and tracking parameters; they are left off here and were not used.
+- **What it is,** read at commit `3412821`: an MIT-licensed web application that shows live public data (flights,
+  ships, satellites, trains, earthquakes, public cameras) on a 3D globe, with voice and chat. It can also act as
+  a tool server for desktop AI assistants, so an assistant can be asked to show a place on the globe. It runs on
+  the user's own computer; the tool server is not offered in its container form.
+- **What "integrate into my LLM" can mean.** A model itself is not changed by this. The only real integration is
+  to run the application on a computer and connect a desktop assistant to it. That needs a computer of the
+  user's; none is attached to this session, whose network also does not reach the application's data sources.
+- **POLICY.** Nothing from it enters the game: the game never connects to anything while played and shows no
+  real-world live data or real cameras (rule 6, wall 1). The checkout is outside the repository.
+- **Close:** REFERENCE + POLICY. Nothing adopted.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
