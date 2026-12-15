@@ -1539,6 +1539,20 @@ binding.)
   116 stays PENDING.
 - **Close:** ADOPT.
 
+## Row 126 — User directives: "Boost the graphics" and "Use nvida game engine on higgsfield"
+
+- **Class:** ADOPT (one free change) / DEFER (the rented box)
+- **What the request names:** the rental service offers graphics cards by the hour, not a game engine. A rented
+  card can draw offline stills or a clip of the block (rows 103, 105, 109); it cannot change what the game
+  draws on a phone. No rental was started and no credits were spent in this turn.
+- **ADOPT:** texture filtering at low camera angles raised from a fixed 4 to the most the device offers, up to 8
+  (`src/main.js`, one pass over the scene after it is built). No new draw calls or triangles.
+- **Checked, and what was not shown:** a page probe finds the setting on all 51 textured materials. Two
+  before-and-after pairs at low camera angles show no difference a viewer can see in the test browser's
+  software renderer, so the gain is unconfirmed until it is seen on a real phone or graphics card. Build check,
+  30 of 30 rule tests, 39 of 39 browser checks, 21 of 21 lock checks, doctor, red-team scan.
+- **Close:** ADOPT, unconfirmed on screen.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.

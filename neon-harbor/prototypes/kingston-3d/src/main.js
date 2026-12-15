@@ -145,6 +145,10 @@
   // lamps reflected in a wet road at night: one streak under each street lamp (not the yard lamp), stretched toward the camera
   const wet = NH.props.wet(sim.LAMPS.slice(0, -1).map(([x, y]) => { const q = NH.at(x, y, 0); return [q.x, q.z]; })); scene.add(wet.mesh);
   const strings = NH.props.stringLights(NH.at(912, 200, 3.6), NH.at(1146, 200, 3.6), 14); scene.add(strings.group);
+  {   // sharper ground and wall textures at low camera angles: the most the graphics chip offers, up to 8 (was a fixed 4)
+    const sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    scene.traverse((o) => { for (const m of [].concat(o.material || [])) for (const k of ["map", "normalMap", "roughnessMap"]) { const t = m[k]; if (t && t.anisotropy < sharp) { t.anisotropy = sharp; t.needsUpdate = true; } } });
+  }
 
   /* ---------------- camera ---------------- */
   const calm = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);   // players who ask for less motion get no shake
