@@ -1587,6 +1587,19 @@ binding.)
   check, and a measured frame time on a real phone, which nobody has yet. Not adopted in this turn.
 - **Close:** REFERENCE. Cascaded shadows are the better candidate, after the character models are lightened.
 
+## Row 129 — User directive: "For graphics boosting"
+
+- **Class:** REFERENCE (one trial, not kept)
+- **Correction to row 128:** cascaded shadows would add little here. Measured, the Follow view draws 44 calls
+  and about 58,000 triangles, well under budget, and `lighting.js` already fits the shadow map to the ground
+  on screen, which is what cascades are for. The people are 1,200 to 1,900 triangles each; the world is the
+  bulk. Lightening the people is only needed for the widest shots.
+- **Tried:** sky reflections (a small blurred sky picture as the scene's environment, strength following the
+  time of day), so water, car paint and zinc would pick up a sheen.
+- **Result:** looked at side by side by day at the yard and the quay. It lifted every shadow and paled the
+  colours and the water; the picture was flatter, not richer. Reverted; nothing was committed to `src/`.
+- **Close:** REFERENCE. If tried again it must add shine only, not fill light.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
