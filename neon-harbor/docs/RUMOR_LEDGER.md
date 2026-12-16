@@ -1600,6 +1600,20 @@ binding.)
   colours and the water; the picture was flatter, not richer. Reverted; nothing was committed to `src/`.
 - **Close:** REFERENCE. If tried again it must add shine only, not fill light.
 
+## Row 130 — User directive: "Enhance it"
+
+- **Class:** ADOPT (one model) + REFERENCE (two more reflection trials, not kept)
+- **Tried first, not kept:** the sky reflections of row 129 again as shine only (the fill-light line taken out
+  of the shader). On every surface it still hazed the colours and dulled the water; limited to the glossy
+  props it made almost no visible difference. Both reverted.
+- **ADOPT:** the pickup truck model (`src/props.js`, all three paint colours, parked and moving) gains a ribbed
+  bed floor, bed rail caps, a rear window, wing mirrors, door seams and handles, wheel-arch trim, a bleached
+  roof panel, a hood crease, a grille and wipers. Still one draw call each; about 25 small boxes more per truck.
+- **Checked:** a before-and-after close-up by day looked at: the bed is no longer a flat black patch and the
+  trim reads from the game camera. Build check with baseline, 30 of 30 rule tests, 39 of 39 browser checks,
+  doctor, red-team scan. Not looked at: the red and teal trucks, night, the widest shot's triangle count.
+- **Close:** ADOPT.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.

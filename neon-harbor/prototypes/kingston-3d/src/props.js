@@ -8,7 +8,7 @@
      NH.props.palm(i)                    -> THREE.Object3D   (i = index, for variety: lean, height, 7 to 9 fronds; 6.1 to 6.5 m tall)
      NH.props.cart(i)                    -> THREE.Object3D   (i = index, for variety: a street vendor's handcart heaped with green
                                             coconuts under a striped shade, 1.7 m long, handles toward +X, origin at base centre; 1 draw call)
-     NH.props.pickup(i)                  -> THREE.Object3D   (i = index, for variety: a parked, sun-faded pickup truck, 5.2 m long,
+     NH.props.pickup(i)                  -> THREE.Object3D   (i = index, for variety: a parked, sun-faded pickup truck with a ribbed bed, mirrors and trim, 5.2 m long,
                                             1.9 m wide, cab toward +X, origin at base centre; 1 draw call)
      NH.props.mural(i)                   -> THREE.Object3D   (i = 0 or 1: a free-standing block wall, 6.3 m long and 2.6 m tall (2.7 m with
                                             its capping), with a 6 by 2.4 m panel on its +X face hand-painted: harbour sunset, palms, a
@@ -423,6 +423,16 @@
       solid(b, cyl(16), at(x, 0.4, z, 0.8, 0.26, 0.8, PI / 2), TYRE, RUBBER);
       solid(b, cyl(8), at(x, 0.4, z * 1.08, 0.36, 0.06, 0.36, PI / 2), CHROME, METAL);
     }
+    solid(b, BOX, at(-0.24, 1.5, 0, 0.04, 0.5, 1.5), GLASSC, GLASS);                                                        // rear window
+    for (let k = 0; k < 6; k++) solid(b, BOX, at(-0.25 - k * 0.42, 1.03, 0, 0.1, 0.03, 1.6), lin(0x34383c), MATTE);         // ribs across the bed floor, so the bed is not a flat black patch from above
+    for (const z of [-0.93, 0.93]) { solid(b, BOX, at(-1.25, 1.44, z, 2.7, 0.04, 0.11), DARK, RUBBER);                      // bed rail caps
+      solid(b, BOX, at(1.3, 1.36, z * 1.1, 0.1, 0.14, 0.2), DARK, RUBBER);                                                  // wing mirrors
+      solid(b, BOX, at(0.55, 1.0, z * 1.005, 0.02, 0.62, 0.02), DARK, MATTE); solid(b, BOX, at(0.3, 1.12, z * 1.01, 0.16, 0.035, 0.03), CHROME, METAL);   // door seam and handle
+      for (const x of [-1.65, 1.7]) solid(b, BOX, at(x, 0.74, z * 1.005, 1.02, 0.34, 0.03), DARK, RUBBER); }                // wheel-arch trim
+    solid(b, BOX, at(0.55, 1.845, 0, 1.3, 0.03, 1.56), (q) => mul(PAINT_C, 1.08), PAINT);                                   // roof panel, a shade lighter where the sun has bleached it
+    solid(b, BOX, at(1.95, 1.29, 0, 0.9, 0.02, 0.05), DARK, MATTE);                                                         // hood crease
+    solid(b, BOX, at(2.61, 0.92, 0, 0.04, 0.2, 0.9), DARK, MATTE);                                                          // grille
+    for (const z of [-0.35, 0.35]) solid(b, BOX, at(1.5, 1.3, z, 0.03, 0.02, 0.5, 0, 0.5, 0), DARK, RUBBER);               // wipers
     if (i % 3 === 1) for (let k = 0; k < 3; k++) solid(b, BOX, at(-0.7 - k * 0.75, 1.3, (k % 2 ? 0.35 : -0.3), 0.6, 0.55, 0.6, 0, k * 0.4, 0), lin(0x9a6a3c), VARNISH);   // a few boxes of load in one bed
     return finish(b, 30);
   }
