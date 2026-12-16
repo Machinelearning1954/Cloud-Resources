@@ -545,7 +545,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     const m = new THREE.Mesh(g, mat); m.castShadow = !!cast; m.receiveShadow = true; m.matrixAutoUpdate = false; if (order) m.renderOrder = order; return m;
   }
 
-  /* ---- textures: each drawn once on a canvas of 256 px ---- */
+  /* ---- textures: each drawn once on a canvas of 256 px (zinc, its bumps, plaster and water on 512 px) ---- */
   const lat = (x, y, px, py, s) => hash(((x % px) + px) % px + (((y % py) + py) % py) * 131, s);
   function noise(x, y, px, py, s) { // value noise that repeats every px by py cells, so the textures tile
     const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, ax = fx * fx * (3 - 2 * fx), ay = fy * fy * (3 - 2 * fy);
@@ -553,10 +553,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     return a + (b - a) * ax + (c - a + (a - b + d - c) * ax) * ay;
   }
   const fbm = (u, v, per, s) => (noise(u * per, v * per, per, per, s) * 4 + noise(u * per * 2, v * per * 2, per * 2, per * 2, s + 1) * 2 + noise(u * per * 4, v * per * 4, per * 4, per * 4, s + 2)) / 7;
-  const canvas = () => { const c = document.createElement("canvas"); c.width = c.height = 256; return c; };
-  function pixels(f) { // paint every pixel from f(x, y, out)
-    const c = canvas(), g = c.getContext("2d"), im = g.createImageData(256, 256), d = im.data, o = [0, 0, 0, 255];
-    for (let y = 0, k = 0; y < 256; y++) for (let x = 0; x < 256; x++, k += 4) { f(x, y, o); d[k] = o[0]; d[k + 1] = o[1]; d[k + 2] = o[2]; d[k + 3] = 255; }
+  const canvas = (n) => { const c = document.createElement("canvas"); c.width = c.height = n || 256; return c; };
+  function pixels(f, n) { // paint every pixel from f(x, y, out). x and y always run 0..256; with n = 512 they go in half steps, for the surfaces that fill the screen
+    n = n || 256; const c = canvas(n), g = c.getContext("2d"), im = g.createImageData(n, n), d = im.data, o = [0, 0, 0, 255], q = 256 / n;
+    for (let y = 0, k = 0; y < n; y++) for (let x = 0; x < n; x++, k += 4) { f(x * q, y * q, o); d[k] = o[0]; d[k + 1] = o[1]; d[k + 2] = o[2]; d[k + 3] = 255; }
     g.putImageData(im, 0, 0); return c;
   }
   function texture(c, tile, data) {
@@ -687,8 +687,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   NH.world = {
     build(env) {
       const group = new THREE.Group();
-      const zincTex = texture(pixels(zincPixel), true), zincNormal = texture(pixels(zincNormalPixel), true, true), grainTex = texture(pixels(grainPixel), true), plasterTex = texture(pixels(plasterPixel), true),
-            waterTex = texture(pixels(waterPixel), true), frontTex = texture(frontAtlas(false)), glowTex = texture(frontAtlas(true)), decalTex = texture(decalAtlas()), signTex = texture(signAtlas());
+      const zincTex = texture(pixels(zincPixel, 512), true), zincNormal = texture(pixels(zincNormalPixel, 512), true, true), grainTex = texture(pixels(grainPixel), true), plasterTex = texture(pixels(plasterPixel, 512), true),
+            waterTex = texture(pixels(waterPixel, 512), true), frontTex = texture(frontAtlas(false)), glowTex = texture(frontAtlas(true)), decalTex = texture(decalAtlas()), signTex = texture(signAtlas());
       const G = bag(), M = bag([0.5, 0.985, 0.5, 0.985]), ZN = bag(), F = bag(), LIT = [bag(), bag()], D = bag(), SG = bag(), W = bag(), PL = bag();   // ground, matte solids, zinc, fronts, lit windows, decals, signs, water, pools of light
       const GT = 6.4;   // metres of ground per repeat of the grain
 

@@ -1614,6 +1614,21 @@ binding.)
   doctor, red-team scan. Not looked at: the red and teal trucks, night, the widest shot's triangle count.
 - **Close:** ADOPT.
 
+## Row 131 — User directives: "Boost the graphics", "Gta 6"
+
+- **Class:** ADOPT
+- **Correction to row 130's reply:** the agent said the patrol car and skiffs were next for more detail. On
+  reading them, both are already detailed; nothing was added to them.
+- **ADOPT:** the zinc roof texture, its bump texture, the plaster wall texture and the water texture are drawn
+  at 512 px instead of 256 px (`src/world.js`; the same painting code, sampled in half steps). At the normal
+  camera a 256 px roof tile was stretched over more screen pixels than it had on a phone.
+- **Checked:** a before-and-after crop of two roofs at three device pixels per CSS pixel: the corrugation lines
+  are crisper; the rust blotches are soft by design and look the same. A modest gain. Build check with
+  baseline, 30 of 30 rule tests, 39 of 39 browser checks, doctor, red-team scan. Start-up time on a phone was
+  not measured (four textures now take four times the painting).
+- **"Gta 6":** no comparison claim and no copying (rule 8), as before.
+- **Close:** ADOPT.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
