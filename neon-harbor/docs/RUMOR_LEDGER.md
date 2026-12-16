@@ -1571,6 +1571,22 @@ binding.)
   before this run was 2,620.96.
 - **Close:** ADOPT + POLICY. This approval was for this run only.
 
+## Row 128 — User directive: "Gta 6 level of graphics firecrawl github repos"
+
+- **Class:** REFERENCE
+- **What was done:** one web search of public code repositories for open rendering techniques that suit a
+  three.js game on a phone. No comparison claim (rule 8); nothing was downloaded, installed or copied.
+- **Found, by excerpt only (no repository was opened or its licence read):**
+  - a screen-space ambient occlusion effect for three.js (N8AO): soft darkening in corners and where things
+    meet. It needs an extra full-screen pass every frame, and the prototype already bakes contact shading.
+  - cascaded shadow maps, shipped among three.js's own examples: sharper sun shadows near the camera.
+  - a three.js shooter whose notes report that cascades, volumetrics and post-processing ran between 4 and
+    76 frames a second depending on the device: a caution, not a source.
+- **Fit:** the prototype is near its drawing budget (row 104 onward) and vendors one pinned, non-module
+  three.js file. Either technique means a second third-party file with its own checksum pin and a licence
+  check, and a measured frame time on a real phone, which nobody has yet. Not adopted in this turn.
+- **Close:** REFERENCE. Cascaded shadows are the better candidate, after the character models are lightened.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
