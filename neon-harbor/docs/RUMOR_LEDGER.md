@@ -1553,6 +1553,24 @@ binding.)
   30 of 30 rule tests, 39 of 39 browser checks, 21 of 21 lock checks, doctor, red-team scan.
 - **Close:** ADOPT, unconfirmed on screen.
 
+## Row 127 — User directives: "Yes in the most cost efficient waY possible", "Don't rapidly", "Yes"
+
+- **Class:** ADOPT (a fourth set of offline stills) + POLICY (spend only on a go-ahead with a cap)
+- **What happened:** on the first message the agent took the free route (the same render on the sandbox CPU,
+  0 credits). "Don't rapidly" could be read two ways, so the agent asked; the user answered "Yes" to renting
+  one RTX PRO 6000 for the five stills, capped at 10 credits.
+- **Run (2026-12-16):** one RTX PRO 6000 at 98 credits an hour, 5 minutes 3 seconds, **8.25 credits**. Five views
+  at 1024 samples and 1080×1920 from commit `8859bf9`, uploaded (each 200) and confirmed as
+  `nh-kingston-v4-*.png`. The upload links were checked by checksum on the machine; the machine was stopped
+  as soon as the uploads returned. About twice the cost of row 103's run: set-up took 3 minutes 45 seconds
+  of the 5.
+- **Limits, unchanged:** stills only, lit by `render.py`'s own rig, not the game's lighting (row 87); overlay
+  effects (neon glow, puddle sheen, headlights) and the chosen runner are not in them. The agent has not
+  looked at the uploaded pictures.
+- **Also seen:** the account's credit history shows video generations the agent did not start; the balance
+  before this run was 2,620.96.
+- **Close:** ADOPT + POLICY. This approval was for this run only.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
