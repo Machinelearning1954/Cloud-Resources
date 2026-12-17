@@ -1629,6 +1629,20 @@ binding.)
 - **"Gta 6":** no comparison claim and no copying (rule 8), as before.
 - **Close:** ADOPT.
 
+## Row 132 — User directives: "Get me to that level of graphics", "Use firecrawl"
+
+- **Class:** REFERENCE
+- **Answer given:** the browser prototype cannot reach a console game's look; the route for this project is
+  its planned engine build, which has no game code yet (`docs/RECOVERY_LOG.md`) and needs the user's own PC.
+- **Searched (one web search, one page read):** free, officially licensed art for that build. The scan
+  library's publisher announced on 2026-11-05 that its whole library is free on its storefront (read from the
+  publisher's own news page, as a summary). The exact licence text was not read; "for companies with studio
+  licences, existing contract terms remain" is the only condition seen.
+- **Not adopted:** nothing was downloaded. Scanned surfaces would serve the engine build's ground, walls and
+  rock; they do not supply characters, vehicles or buildings, and the browser prototype cannot hold image
+  files at all (`red_team.py` RT5). The licence must be read before any asset enters the project.
+- **Close:** REFERENCE.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
