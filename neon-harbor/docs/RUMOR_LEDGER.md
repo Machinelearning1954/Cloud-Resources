@@ -1643,6 +1643,24 @@ binding.)
   files at all (`red_team.py` RT5). The licence must be read before any asset enters the project.
 - **Close:** REFERENCE.
 
+## Row 133 — User directive: "Add what I am missing" (moving pickups against the street furniture)
+
+- **Class:** ADOPT (a fix)
+- **Found:** worked out from the loop and lamp positions, a moving pickup's centre line passed 10 px (half a
+  metre) from five lamp posts; a pickup is 19 px to its side, so it drove through them. Row 115's open gap
+  ("pickups can pass through parked props") was this.
+- **ADOPT (`src/main.js`):** the second loop now runs the other way, so both loops take the shared street
+  westward and every street is one-way. Pickups drive the middle of the street (3 px south on east-west
+  streets), the one line that clears the posts (23 to 26 px), the walkers along the south side and the
+  coconut carts (32 px). A pickup now brakes for someone in its own lane ahead or right at it; before, a
+  round test area made it stop for walkers on the pavement beside it.
+- **Checked:** distances recomputed for every post, cart, parked pickup and palm (nearest 23 px). 39 of 39
+  browser checks, which include braking for the player and a patrol and a minute without overlap or a jam;
+  30 of 30 rule tests; 21 of 21 lock checks; build check; doctor; red-team scan.
+- **Not checked:** no screenshot of a pickup passing a post was looked at; the clearance at a post is 4 px
+  (0.2 m); pickups still turn corners in one step.
+- **Close:** ADOPT.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.
