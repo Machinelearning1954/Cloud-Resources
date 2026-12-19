@@ -1661,6 +1661,21 @@ binding.)
   (0.2 m); pickups still turn corners in one step.
 - **Close:** ADOPT.
 
+## Row 134 — User directive: "Add what I am missing" (pickups turning corners)
+
+- **Class:** ADOPT
+- **Gap, named in row 133:** a moving pickup turned a corner in one step: it jumped sideways and snapped
+  through 90 degrees.
+- **ADOPT (`src/main.js`):** from 2 m before a corner to 2 m after it, a pickup now follows a curve and turns
+  with it. The straights are unchanged.
+- **Checked:** a probe stepped 150 seconds of driving and drew every second step: the largest move between
+  draws was 2.2 px (the cruising speed, so no jump anywhere on either loop) and the nearest lamp post stayed
+  24 px away. 39 of 39 browser checks, 30 of 30 rule tests, 21 of 21 lock checks, build check, doctor,
+  red-team scan.
+- **Not checked:** the heading was not measured (the test hook does not report it) and no screenshot of a
+  turn was looked at; in a 4 m street a 5.2 m pickup's corners may still overlap a wall while it turns.
+- **Close:** ADOPT.
+
 ## Open PENDING queue
 
 - **Row 54** — link, awaiting pasted content.

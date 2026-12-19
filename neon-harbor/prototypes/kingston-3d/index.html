@@ -2524,8 +2524,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   let trafficT = 0;
   // where a pickup is on its loop: the middle of the street (a touch south on east-west streets). The streets are one-way, and the middle is the only line
   // that clears the lamp posts on the north kerb, the walkers along the south side and the coconut carts.
-  function trafficAt(c, d) { let r = ((d % c.len) + c.len) % c.len; for (let k = 0; k < c.pts.length; k++) { const a = c.pts[k], b = c.pts[(k + 1) % c.pts.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (r <= l) { const ang = Math.atan2(b[1] - a[1], b[0] - a[0]); return [a[0] + (b[0] - a[0]) * r / l, a[1] + (b[1] - a[1]) * r / l + Math.abs(Math.cos(ang)) * 3, ang]; } r -= l; } return [c.pts[0][0], c.pts[0][1], 0]; }
+  const TURN = 40;   // sim pixels before and after a corner over which a pickup swings round it (2 m)
+  function trafficAt(c, d) {
+    const n = c.pts.length, seg = (k) => { const a = c.pts[(k + n) % n], b = c.pts[(k + 1 + n) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l; return { a, b, l, ux, uy, oy: Math.abs(ux) * 3 }; };
+    let r = ((d % c.len) + c.len) % c.len, k = 0, s = seg(0); while (r > s.l && k < n - 1) { r -= s.l; s = seg(++k); }
+    const turn = (s0, s1, t) => { // a curve from TURN before the corner to TURN after it: t = 0..1
+      const cx = s0.b[0], cy = s0.b[1], x0 = cx - s0.ux * TURN, y0 = cy - s0.uy * TURN + s0.oy, x1 = cx, y1 = cy + Math.max(s0.oy, s1.oy), x2 = cx + s1.ux * TURN, y2 = cy + s1.uy * TURN + s1.oy, u = 1 - t;
+      return [u * u * x0 + 2 * u * t * x1 + t * t * x2, u * u * y0 + 2 * u * t * y1 + t * t * y2, Math.atan2(u * (y1 - y0) + t * (y2 - y1), u * (x1 - x0) + t * (x2 - x1))]; };
+    if (r > s.l - TURN) return turn(s, seg(k + 1), (r - (s.l - TURN)) / (2 * TURN));
+    if (r < TURN) return turn(seg(k - 1), s, 0.5 + r / (2 * TURN));
+    return [s.a[0] + s.ux * r, s.a[1] + s.uy * r + s.oy, Math.atan2(s.uy, s.ux)];
+  }
   function syncTraffic() {
     const dt = S.t - trafficT; trafficT = S.t; if (dt < 0) for (const c of traffic) { c.d = c.start; c.wait = c.pass = 0; }   // a new run puts them back
     for (const c of traffic) {
