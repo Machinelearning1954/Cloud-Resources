@@ -824,7 +824,7 @@
   },
   {
    "key": "carp",
-   "name": "Carp (koi) (Cyprinus carpio)",
+   "name": "Carp (Cyprinus carpio, including koi)",
    "group": "fish",
    "medium": "water",
    "low_hz": 50,
@@ -1324,8 +1324,8 @@
    ]
   },
   {
-   "key": "royal",
-   "name": "Royal (ball) python (Python regius)",
+   "key": "royal_python",
+   "name": "Royal python (Python regius, also called ball python)",
    "group": "reptile",
    "medium": "substrate",
    "low_hz": 80,
@@ -1522,6 +1522,660 @@
    "best_hz": null,
    "sources": [
     "Hearing diversity in moths confronting a neotropical bat assemblage: https://pubmed.ncbi.nlm.nih.gov/28421281/"
+   ]
+  },
+  {
+   "key": "goat",
+   "name": "Goat (Capra hircus)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 78,
+   "high_hz": 37000,
+   "best_hz": null,
+   "sources": [
+    "Heffner & Heffner (1990) Hearing in domestic pigs (Sus scrofa) and goats (Capra hircus), Hearing Research 48:231 (60 dB SPL limits): https://www.sciencedirect.com/science/article/pii/037859559090063U"
+   ]
+  },
+  {
+   "key": "pig",
+   "name": "Pig (Sus scrofa)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 42,
+   "high_hz": 40500,
+   "best_hz": null,
+   "sources": [
+    "Heffner & Heffner (1990) Hearing in domestic pigs (Sus scrofa) and goats (Capra hircus), Hearing Research 48:231 (60 dB SPL limits): https://www.sciencedirect.com/science/article/pii/037859559090063U"
+   ]
+  },
+  {
+   "key": "guinea_pig",
+   "name": "Guinea pig (Cavia porcellus)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 86,
+   "high_hz": 46500,
+   "best_hz": [
+    8000,
+    8000
+   ],
+   "sources": [
+    "Behavioral measurements of absolute and frequency-difference thresholds in guinea pig (limits at 50 dB SPL): https://www.researchgate.net/publication/277504163"
+   ]
+  },
+  {
+   "key": "eastern_chipmunk",
+   "name": "Eastern chipmunk (Tamias striatus)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 39,
+   "high_hz": 52000,
+   "best_hz": null,
+   "sources": [
+    "Heffner et al. (2001) Audiograms of five species of rodents: https://www.researchgate.net/publication/11872689"
+   ]
+  },
+  {
+   "key": "blind_mole_rat",
+   "name": "Blind mole rat (Spalax ehrenbergi)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 54,
+   "high_hz": 5900,
+   "best_hz": null,
+   "sources": [
+    "Heffner & Heffner (1992) Hearing and sound localization in blind mole rats (60 dB SPL limits): https://www.sciencedirect.com/science/article/abs/pii/037859559290188S"
+   ]
+  },
+  {
+   "key": "reindeer",
+   "name": "Reindeer (Rangifer tarandus)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 70,
+   "high_hz": 38000,
+   "best_hz": null,
+   "sources": [
+    "Flydal et al. (2001) Hearing in reindeer (60 dB limits): https://link.springer.com/article/10.1007/s003590100198"
+   ]
+  },
+  {
+   "key": "white_tailed_deer",
+   "name": "White-tailed deer (Odocoileus virginianus)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 115,
+   "high_hz": 54000,
+   "best_hz": [
+    8000,
+    8000
+   ],
+   "sources": [
+    "Heffner & Heffner (2010) The behavioral audiogram of whitetail deer (60 dB SPL limits): https://pubmed.ncbi.nlm.nih.gov/20329810/"
+   ]
+  },
+  {
+   "key": "grasshopper_mouse",
+   "name": "Grasshopper mouse (Onychomys leucogaster)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 1850,
+   "high_hz": 69000,
+   "best_hz": null,
+   "sources": [
+    "Heffner & Heffner (1985) Hearing in two cricetid rodents: wood rat and grasshopper mouse (60 dB SPL limits): https://psycnet.apa.org/record/1986-11048-001"
+   ]
+  },
+  {
+   "key": "red_fox",
+   "name": "Red fox (Vulpes vulpes)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 51,
+   "high_hz": 48000,
+   "best_hz": [
+    4000,
+    4000
+   ],
+   "sources": [
+    "Malkemper (2014) The sensory biology of the red fox (behavioral audiogram, 60 dB SPL): https://duepublico2.uni-due.de/servlets/MCRFileNodeServlet/duepublico_derivate_00044409/DissErichMalkemper.pdf"
+   ]
+  },
+  {
+   "key": "arctic_fox",
+   "name": "Arctic fox (Vulpes lagopus)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 125,
+   "high_hz": 16000,
+   "best_hz": [
+    4000,
+    4000
+   ],
+   "sources": [
+    "Terrestrial Mammals chapter (60 dB re 20 uPa limits): https://link.springer.com/chapter/10.1007/978-3-031-83460-8_8"
+   ]
+  },
+  {
+   "key": "least_weasel",
+   "name": "Least weasel (Mustela nivalis)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 50,
+   "high_hz": 60000,
+   "best_hz": [
+    1000,
+    16000
+   ],
+   "sources": [
+    "Heffner & Heffner (1985) Hearing in mammals: the least weasel, J Mammalogy 66:745 (60 dB SPL limits): https://academic.oup.com/jmammal/article-abstract/66/4/745/848104"
+   ]
+  },
+  {
+   "key": "black_tailed_prairie_dog",
+   "name": "Black-tailed prairie dog (Cynomys ludovicianus)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 29,
+   "high_hz": 26000,
+   "best_hz": null,
+   "sources": [
+    "Terrestrial Mammals chapter (60 dB re 20 uPa limits): https://link.springer.com/chapter/10.1007/978-3-031-83460-8_8"
+   ]
+  },
+  {
+   "key": "white_tailed_prairie_dog",
+   "name": "White-tailed prairie dog (Cynomys leucurus)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 44,
+   "high_hz": 26000,
+   "best_hz": null,
+   "sources": [
+    "Terrestrial Mammals chapter (60 dB re 20 uPa limits): https://link.springer.com/chapter/10.1007/978-3-031-83460-8_8"
+   ]
+  },
+  {
+   "key": "brown_lemur",
+   "name": "Brown lemur (Eulemur fulvus)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 72,
+   "high_hz": 43000,
+   "best_hz": [
+    8000,
+    8000
+   ],
+   "sources": [
+    "Heffner (2004) Primate hearing from a mammalian perspective (60 dB SPL limits): https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.a.20117"
+   ]
+  },
+  {
+   "key": "slow_loris",
+   "name": "Slow loris (Nycticebus coucang)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 83,
+   "high_hz": 44000,
+   "best_hz": [
+    16000,
+    16000
+   ],
+   "sources": [
+    "Heffner (2004) Primate hearing from a mammalian perspective (60 dB SPL limits): https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.a.20117"
+   ]
+  },
+  {
+   "key": "potto",
+   "name": "Potto (Perodicticus potto)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 125,
+   "high_hz": 42000,
+   "best_hz": [
+    16000,
+    16000
+   ],
+   "sources": [
+    "Heffner (2004) Primate hearing from a mammalian perspective (60 dB SPL limits): https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.a.20117"
+   ]
+  },
+  {
+   "key": "squirrel_monkey",
+   "name": "Squirrel monkey (Saimiri sciureus)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 100,
+   "high_hz": 43000,
+   "best_hz": [
+    8000,
+    8000
+   ],
+   "sources": [
+    "Heffner (2004) Primate hearing from a mammalian perspective (60 dB SPL limits): https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.a.20117"
+   ]
+  },
+  {
+   "key": "patas_monkey",
+   "name": "Patas monkey (Erythrocebus patas)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 245,
+   "high_hz": 30500,
+   "best_hz": [
+    8000,
+    8000
+   ],
+   "sources": [
+    "Heffner (2004) Primate hearing from a mammalian perspective (60 dB SPL limits): https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.a.20117"
+   ]
+  },
+  {
+   "key": "vervet_monkey",
+   "name": "Vervet monkey (Cercopithecus aethiops)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 69,
+   "high_hz": 45000,
+   "best_hz": [
+    1400,
+    1400
+   ],
+   "sources": [
+    "Heffner (2004) Primate hearing from a mammalian perspective (60 dB SPL limits): https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.a.20117"
+   ]
+  },
+  {
+   "key": "blue_monkey",
+   "name": "Blue monkey (Cercopithecus mitis)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 46,
+   "high_hz": 48000,
+   "best_hz": [
+    1400,
+    1400
+   ],
+   "sources": [
+    "Heffner (2004) Primate hearing from a mammalian perspective (60 dB SPL limits): https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.a.20117"
+   ]
+  },
+  {
+   "key": "de_brazza_monkey",
+   "name": "De Brazza's monkey (Cercopithecus neglectus)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 63,
+   "high_hz": 43000,
+   "best_hz": [
+    5700,
+    5700
+   ],
+   "sources": [
+    "Heffner (2004) Primate hearing from a mammalian perspective (60 dB SPL limits): https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.a.20117"
+   ]
+  },
+  {
+   "key": "yellow_baboon",
+   "name": "Yellow baboon (Papio cynocephalus)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 45,
+   "high_hz": 40000,
+   "best_hz": [
+    8000,
+    8000
+   ],
+   "sources": [
+    "Heffner (2004) Primate hearing from a mammalian perspective (60 dB SPL limits): https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.a.20117"
+   ]
+  },
+  {
+   "key": "common_marmoset",
+   "name": "Common marmoset (Callithrix jacchus)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 125,
+   "high_hz": 36000,
+   "best_hz": null,
+   "sources": [
+    "Osmanski & Wang (2011) Measurement of absolute auditory thresholds in the common marmoset: https://pmc.ncbi.nlm.nih.gov/articles/PMC3123402/"
+   ]
+  },
+  {
+   "key": "big_brown_bat",
+   "name": "Big brown bat (Eptesicus fuscus)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 850,
+   "high_hz": 120000,
+   "best_hz": [
+    20000,
+    20000
+   ],
+   "sources": [
+    "Koay et al. (1997) Audiogram of the big brown bat (range ends measured at high sound levels): https://pubmed.ncbi.nlm.nih.gov/9083817/"
+   ]
+  },
+  {
+   "key": "common_vampire_bat",
+   "name": "Common vampire bat (Desmodus rotundus)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 716,
+   "high_hz": 105000,
+   "best_hz": [
+    70000,
+    70000
+   ],
+   "sources": [
+    "Heffner et al. (2013) Hearing in American leaf-nosed bats IV: the common vampire bat (60 dB SPL limits): https://pmc.ncbi.nlm.nih.gov/articles/PMC3563265/"
+   ]
+  },
+  {
+   "key": "greater_spear_nosed_bat",
+   "name": "Greater spear-nosed bat (Phyllostomus hastatus)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 1800,
+   "high_hz": 105000,
+   "best_hz": null,
+   "sources": [
+    "Koay et al. (2002) Hearing in American leaf-nosed bats I: Phyllostomus hastatus: https://pubmed.ncbi.nlm.nih.gov/12204353/"
+   ]
+  },
+  {
+   "key": "jamaican_fruit_bat",
+   "name": "Jamaican fruit bat (Artibeus jamaicensis)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 2800,
+   "high_hz": 131000,
+   "best_hz": [
+    16000,
+    16000
+   ],
+   "sources": [
+    "Heffner et al. (2003) Hearing in American leaf-nosed bats III: Artibeus jamaicensis: https://pubmed.ncbi.nlm.nih.gov/14553909/"
+   ]
+  },
+  {
+   "key": "short_tailed_fruit_bat",
+   "name": "Short-tailed fruit bat (Carollia perspicillata)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 5200,
+   "high_hz": 150000,
+   "best_hz": [
+    25000,
+    25000
+   ],
+   "sources": [
+    "Koay et al. (2003) Hearing in American leaf-nosed bats II: Carollia perspicillata: https://www.sciencedirect.com/science/article/abs/pii/S037859550300025X"
+   ]
+  },
+  {
+   "key": "egyptian_fruit_bat",
+   "name": "Egyptian fruit bat (Rousettus aegyptiacus)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 2250,
+   "high_hz": 64000,
+   "best_hz": [
+    8000,
+    45000
+   ],
+   "sources": [
+    "Koay et al. (1998) Hearing in a megachiropteran fruit bat (Rousettus aegyptiacus): https://pubmed.ncbi.nlm.nih.gov/9861710/"
+   ]
+  },
+  {
+   "key": "straw_colored_fruit_bat",
+   "name": "Straw-colored fruit bat (Eidolon helvum)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 1380,
+   "high_hz": 41000,
+   "best_hz": [
+    8000,
+    8000
+   ],
+   "sources": [
+    "Heffner et al. (2006) Hearing in large (Eidolon helvum) and small (Cynopterus brachyotis) non-echolocating fruit bats: https://pubmed.ncbi.nlm.nih.gov/16982165/"
+   ]
+  },
+  {
+   "key": "short_nosed_fruit_bat",
+   "name": "Short-nosed fruit bat (Cynopterus brachyotis)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 2630,
+   "high_hz": 70000,
+   "best_hz": null,
+   "sources": [
+    "Heffner et al. (2006) Hearing in large (Eidolon helvum) and small (Cynopterus brachyotis) non-echolocating fruit bats: https://pubmed.ncbi.nlm.nih.gov/16982165/"
+   ]
+  },
+  {
+   "key": "red_bat",
+   "name": "Red bat (Lasiurus borealis)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 10000,
+   "high_hz": 55000,
+   "best_hz": [
+    25000,
+    30000
+   ],
+   "sources": [
+    "Obrist & Wenstrup (1998) Hearing and hunting in red bats (most sensitive region): https://pubmed.ncbi.nlm.nih.gov/9390945/"
+   ]
+  },
+  {
+   "key": "little_brown_bat",
+   "name": "Little brown bat (Myotis lucifugus)",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 10300,
+   "high_hz": 115000,
+   "best_hz": null,
+   "sources": [
+    "Heffner et al. (2013) Hearing in American leaf-nosed bats IV: the common vampire bat (comparison table citing Dalland 1965): https://pmc.ncbi.nlm.nih.gov/articles/PMC3563265/"
+   ]
+  },
+  {
+   "key": "hawaiian_monk_seal",
+   "name": "Hawaiian monk seal (Neomonachus schauinslandi, hearing in air)",
+   "group": "marine mammal",
+   "medium": "air",
+   "low_hz": 100,
+   "high_hz": 33000,
+   "best_hz": null,
+   "sources": [
+    "Ruscher et al. (2021) In-air hearing in Hawaiian monk seals (60 dB re 20 uPa limits): https://pmc.ncbi.nlm.nih.gov/articles/PMC8222047/"
+   ]
+  },
+  {
+   "key": "black_headed_gull",
+   "name": "Black-headed gull (Larus ridibundus)",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 100,
+   "high_hz": 10000,
+   "best_hz": [
+    3000,
+    3000
+   ],
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://digitalcommons.unl.edu/cgi/viewcontent.cgi?article=1076&context=icwdm_usdanwrc"
+   ]
+  },
+  {
+   "key": "indian_peafowl",
+   "name": "Indian peafowl (Pavo cristatus)",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 29,
+   "high_hz": 7065,
+   "best_hz": null,
+   "sources": [
+    "Heffner et al. (2020) Behavioral audiogram of the Indian peafowl (60 dB SPL limits): https://www.researchgate.net/publication/308763090"
+   ]
+  },
+  {
+   "key": "kea_parrot",
+   "name": "Kea parrot (Nestor notabilis)",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 250,
+   "high_hz": 8000,
+   "best_hz": null,
+   "sources": [
+    "Schwing et al. (2016) Audiogram of the kea parrot, JASA 140:3739 (frequencies tested): https://pubs.aip.org/asa/jasa/article/140/5/3739/679040/"
+   ]
+  },
+  {
+   "key": "bengalese_finch",
+   "name": "Bengalese finch (Lonchura striata domestica)",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 500,
+   "high_hz": 8000,
+   "best_hz": [
+    3000,
+    3000
+   ],
+   "sources": [
+    "Lohr et al. (2022) Auditory sensitivity and vocal acoustics in five species of estrildid songbirds (behavioral audiograms): https://pmc.ncbi.nlm.nih.gov/articles/PMC9794177/"
+   ]
+  },
+  {
+   "key": "double_barred_finch",
+   "name": "Double-barred finch (Taeniopygia bichenovii)",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 500,
+   "high_hz": 9000,
+   "best_hz": [
+    2000,
+    2000
+   ],
+   "sources": [
+    "Lohr et al. (2022) Auditory sensitivity and vocal acoustics in five species of estrildid songbirds (behavioral audiograms): https://pmc.ncbi.nlm.nih.gov/articles/PMC9794177/"
+   ]
+  },
+  {
+   "key": "gold_breasted_waxbill",
+   "name": "Gold-breasted waxbill (Amandava subflava)",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 750,
+   "high_hz": 8000,
+   "best_hz": [
+    6000,
+    6000
+   ],
+   "sources": [
+    "Lohr et al. (2022) Auditory sensitivity and vocal acoustics in five species of estrildid songbirds (behavioral audiograms): https://pmc.ncbi.nlm.nih.gov/articles/PMC9794177/"
+   ]
+  },
+  {
+   "key": "long_tailed_finch",
+   "name": "Long-tailed finch (Poephila acuticauda)",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 750,
+   "high_hz": 7000,
+   "best_hz": [
+    2000,
+    2000
+   ],
+   "sources": [
+    "Lohr et al. (2022) Auditory sensitivity and vocal acoustics in five species of estrildid songbirds (behavioral audiograms): https://pmc.ncbi.nlm.nih.gov/articles/PMC9794177/"
+   ]
+  },
+  {
+   "key": "zebra_finch",
+   "name": "Zebra finch (Taeniopygia guttata)",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 500,
+   "high_hz": 8000,
+   "best_hz": [
+    5000,
+    5000
+   ],
+   "sources": [
+    "Lohr et al. (2022) Auditory sensitivity and vocal acoustics in five species of estrildid songbirds (behavioral audiograms): https://pmc.ncbi.nlm.nih.gov/articles/PMC9794177/"
+   ]
+  },
+  {
+   "key": "japanese_quail",
+   "name": "Japanese quail (Coturnix japonica)",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 16,
+   "high_hz": 8000,
+   "best_hz": null,
+   "sources": [
+    "Strawn & Hill (2020) Japanese quail audiogram from 16 Hz to 8 kHz (60 dB SPL limits): https://pubmed.ncbi.nlm.nih.gov/32507950/"
+   ]
+  },
+  {
+   "key": "barn_owl",
+   "name": "Barn owl (Tyto furcata)",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 200,
+   "high_hz": 12000,
+   "best_hz": [
+    6300,
+    8000
+   ],
+   "sources": [
+    "Krumm et al. (2017) Barn owls have ageless ears: https://pmc.ncbi.nlm.nih.gov/articles/PMC5627212/"
+   ]
+  },
+  {
+   "key": "eastern_screech_owl",
+   "name": "Eastern screech owl (Megascops asio)",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 1500,
+   "high_hz": 6400,
+   "best_hz": null,
+   "sources": [
+    "Brittan-Powell et al. (2005) Auditory brainstem responses in the Eastern Screech Owl (most sensitive range): https://digitalcommons.unl.edu/cgi/viewcontent.cgi?article=2187&context=usgsstaffpub"
+   ]
+  },
+  {
+   "key": "african_wood_owl",
+   "name": "African wood owl (Strix woodfordii)",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 250,
+   "high_hz": 8000,
+   "best_hz": [
+    2400,
+    2400
+   ],
+   "sources": [
+    "Dooling (2002) Avian hearing and the avoidance of wind turbines, NREL/TP-500-30844 (frequencies tested): https://docs.nlr.gov/docs/fy02osti/30844.pdf"
+   ]
+  },
+  {
+   "key": "brown_fish_owl",
+   "name": "Brown fish owl (Ketupa zeylonensis)",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 250,
+   "high_hz": 8000,
+   "best_hz": [
+    1000,
+    1000
+   ],
+   "sources": [
+    "Dooling (2002) Avian hearing and the avoidance of wind turbines, NREL/TP-500-30844 (frequencies tested): https://docs.nlr.gov/docs/fy02osti/30844.pdf"
    ]
   }
  ]

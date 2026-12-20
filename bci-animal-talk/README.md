@@ -2,7 +2,7 @@
 
 Uses an **OpenBCI Ultracortex Mark IV headset with the 8-channel Cyton board** to let a person "say" English phrases to an animal with their brain, and to hear the animal's activity back in English.
 
-Supports **119 animals**: mammals, marine mammals, birds, reptiles, amphibians, fish, insects and spiders. Each one's cues are built from its measured hearing or vibration range, gathered by web research, with a source for every entry. For any animal not listed, there are group estimates (`any_mammal`, `any_bird`, `any_fish`, `any_reptile`, `any_amphibian`, `any_marine_mammal`). Snapping turtles and ant colonies have hand-tuned cue sets.
+Supports **166 animals**: mammals, marine mammals, birds, reptiles, amphibians, fish, insects and spiders. Each one's cues are built from its measured hearing or vibration range, gathered by web research, with a source for every entry. For any animal not listed, there are group estimates (`any_mammal`, `any_bird`, `any_fish`, `any_reptile`, `any_amphibian`, `any_marine_mammal`). Snapping turtles and ant colonies have hand-tuned cue sets.
 
 ## How it works, in plain English
 
