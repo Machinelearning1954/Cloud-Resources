@@ -40,34 +40,46 @@ Starting species: **snapping turtles** and **ant colonies**.
 ```bash
 cd bci-animal-talk
 pip install -r requirements.txt
+pip install sounddevice     # optional: plays cues live and records the animal
 python -m pytest            # check everything works
 ```
 
-## Use
+## Use, step by step
 
-1. Open `stimulus/index.html` in a browser, full screen, on the 60 Hz monitor.
-2. Start a session:
+Every command works without the headset too: leave out `--board cyton` and it uses a simulated brain (and a simulated animal).
+On Windows, the port is something like `COM3`. In 50 Hz power regions (Europe, most of Asia and Africa), add `--mains 50`.
+
+**1. Check the electrodes.** It tells you in plain English if any electrode isn't touching properly.
 
 ```bash
-# Try it with no headset (simulated brain looking at box 0, "Food is here.")
-python -m animaltalk talk --species snapping_turtle --board sim --sim-target 0
-
-# With the real headset (on Windows the port is something like COM3)
-python -m animaltalk talk --species snapping_turtle --board cyton --port /dev/ttyUSB0
-python -m animaltalk talk --species ant_colony     --board cyton --port /dev/ttyUSB0 --mains 50   # 50 Hz power regions
+python -m animaltalk check --board cyton --port /dev/ttyUSB0
 ```
 
-Each phrase you choose is saved as a `.wav` cue in `session/` and logged to `session/session.jsonl`, so you can play it to the animal and keep a training record.
-
-3. Export every cue to practice training without the headset:
+**2. Calibrate to your brain (once per person, about 2 minutes).** Open `stimulus/index.html` full screen on the 60 Hz monitor, then follow the prompts: look at each box in turn, then at the middle of the screen. Your settings are saved to `calibration.json` and used automatically after that.
 
 ```bash
-python -m animaltalk cues --species snapping_turtle --out cues/
+python -m animaltalk calibrate --board cyton --port /dev/ttyUSB0
 ```
 
-4. Listen to the animal:
+**3. Talk.** `--play` sends each phrase straight to the speaker or vibration exciter, with a volume cap (`--max-volume`, default 0.3). `--listen-after 10` records the animal for 10 seconds after each phrase and tells you its reply in English.
 
 ```bash
+python -m animaltalk talk --species snapping_turtle --board cyton --port /dev/ttyUSB0 --play --listen-after 10
+python -m animaltalk talk --species ant_colony     --board cyton --port /dev/ttyUSB0 --play --listen-after 10
+```
+
+Everything is logged to `session/session.jsonl` as a training record.
+
+**4. Check whether the animal is learning.** This compares how often the animal reacts after each phrase with how often it reacts when you send nothing (choose "Stop." sometimes to measure that).
+
+```bash
+python -m animaltalk report --species snapping_turtle session/session.jsonl
+```
+
+**Extra:** export every cue to practice training without the headset, or describe any recording of the animal:
+
+```bash
+python -m animaltalk cues   --species snapping_turtle --out cues/
 python -m animaltalk listen --species snapping_turtle --wav tank_recording.wav
 ```
 
@@ -83,6 +95,10 @@ python -m animaltalk listen --species snapping_turtle --wav tank_recording.wav
 | File | What it does |
 |---|---|
 | `animaltalk/acquisition.py` | Reads the Cyton through BrainFlow, or simulates EEG |
+| `animaltalk/quality.py` | Checks each electrode (unplugged, maxed out, noisy) |
+| `animaltalk/calibration.py` | Tunes the decoder to each person |
+| `animaltalk/audio_io.py` | Live playback with a volume cap, recording, and a simulated animal |
+| `animaltalk/training.py` | Training report: is the animal learning each signal? |
 | `animaltalk/signal.py` | Cleans the EEG (removes mains hum, keeps 5 to 40 Hz) |
 | `animaltalk/ssvep.py` | Works out which box you're looking at (CCA) |
 | `animaltalk/species.py` | English phrases, the cue for each species, and the English descriptions |
@@ -93,6 +109,5 @@ python -m animaltalk listen --species snapping_turtle --wav tank_recording.wav
 ## Next steps
 
 - Add more phrases (6 to 8 boxes is possible with 8 channels, at lower accuracy).
-- Play cues straight to a speaker instead of saving `.wav` files.
 - Add more species, such as dogs, birds or fish, with their own hearing ranges.
 - Train a model on recordings of the animal so the listening side can tell different behaviors apart (feeding, alarm, resting), not just how active it is.

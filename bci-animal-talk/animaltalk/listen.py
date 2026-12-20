@@ -28,7 +28,11 @@ def band_events(audio: np.ndarray, rate: int, band: tuple, frame_ms: int = 50, r
     return float(events.mean()), energy
 
 
-def describe(audio: np.ndarray, rate: int, species: Species) -> str:
+def activity_level(audio: np.ndarray, rate: int, species: Species) -> str:
+    """'none', 'low' or 'high'."""
     frac, _ = band_events(audio, rate, species.sense_band_hz)
-    level = "none" if frac < 0.02 else "low" if frac < 0.15 else "high"
-    return species.heard[level]
+    return "none" if frac < 0.02 else "low" if frac < 0.15 else "high"
+
+
+def describe(audio: np.ndarray, rate: int, species: Species) -> str:
+    return species.heard[activity_level(audio, rate, species)]
