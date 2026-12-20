@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animal Talk Stimulus</title>
+<style>
+  :root { --bg: #000; --fg: #fff; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 600 22px system-ui, sans-serif; }
+  header { padding: 12px 16px; font-weight: 400; font-size: 16px; color: #aaa; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6vmin; padding: 6vmin; height: calc(100vh - 60px); box-sizing: border-box; }
+  .tile { display: flex; align-items: center; justify-content: center; text-align: center; border-radius: 12px; padding: 16px; color: #000; text-shadow: 0 0 6px #fff; }
+</style>
+</head>
+<body>
+<header>Look steadily at the phrase you want to say. Use a 60 Hz monitor at full screen. ?species=snapping_turtle or ?species=ant_colony</header>
+<div class="grid" id="grid"></div>
+<script>
+  // Frequencies and phrase order must match animaltalk/config.py and species.py.
+  const FREQS = [7.5, 8.57, 10.0, 12.0];
+  const PHRASES = ["Food is here.", "Hello, I'm here.", "All clear, you're safe.", "Stop. (Send nothing.)"];
+  const grid = document.getElementById("grid");
+  const tiles = FREQS.map((f, i) => {
+    const d = document.createElement("div");
+    d.className = "tile";
+    d.textContent = `${PHRASES[i]} (${f} Hz)`;
+    grid.appendChild(d);
+    return d;
+  });
+  // Sampled-sinusoid flicker: counts frames, so any frequency works on a 60 Hz screen.
+  let frame = 0;
+  function tick() {
+    frame++;
+    tiles.forEach((d, i) => {
+      const v = Math.round(255 * (0.5 + 0.5 * Math.sin(2 * Math.PI * FREQS[i] * frame / 60)));
+      d.style.background = `rgb(${v},${v},${v})`;
+    });
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+</script>
+</body>
+</html>

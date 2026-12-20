@@ -1,0 +1,70 @@
+"""EEG input: a real Cyton board over BrainFlow, or a simulator for testing."""
+
+import time
+
+import numpy as np
+
+from .config import CYTON_EEG_CHANNELS, CYTON_SAMPLING_RATE
+
+
+class CytonStream:
+    """OpenBCI Cyton (8 channels, 250 Hz) through BrainFlow. Data is in microvolts."""
+
+    def __init__(self, serial_port: str):
+        from brainflow.board_shim import BoardIds, BoardShim, BrainFlowInputParams
+
+        params = BrainFlowInputParams()
+        params.serial_port = serial_port
+        self.board_id = BoardIds.CYTON_BOARD.value
+        self.board = BoardShim(self.board_id, params)
+        self.eeg_channels = BoardShim.get_eeg_channels(self.board_id)
+        self.fs = BoardShim.get_sampling_rate(self.board_id)
+
+    def __enter__(self):
+        self.board.prepare_session()
+        self.board.start_stream()
+        return self
+
+    def __exit__(self, *exc):
+        self.board.stop_stream()
+        self.board.release_session()
+
+    def read(self, seconds: float) -> np.ndarray:
+        n = int(seconds * self.fs)
+        while self.board.get_board_data_count() < n:
+            time.sleep(0.05)
+        data = self.board.get_current_board_data(n)
+        return data[self.eeg_channels, :]
+
+
+class SimulatedStream:
+    """Fake 8-channel EEG with an SSVEP at `target_freq` on the occipital channels.
+
+    Lets you test the whole pipeline without a headset.
+    """
+
+    def __init__(self, target_freq: float | None, snr: float = 0.6, seed: int | None = None):
+        self.target_freq = target_freq
+        self.snr = snr
+        self.fs = CYTON_SAMPLING_RATE
+        self.rng = np.random.default_rng(seed)
+        self.t0 = 0.0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+    def read(self, seconds: float) -> np.ndarray:
+        n = int(seconds * self.fs)
+        t = self.t0 + np.arange(n) / self.fs
+        self.t0 = t[-1] + 1 / self.fs
+        eeg = self.rng.normal(0, 10.0, (CYTON_EEG_CHANNELS, n))           # background EEG, uV
+        eeg += 8.0 * np.sin(2 * np.pi * 10.3 * t + self.rng.uniform(0, 6.28))  # alpha rhythm
+        eeg += 20.0 * np.sin(2 * np.pi * 60.0 * t)                         # mains hum
+        if self.target_freq:
+            gains = np.array([0.4, 0.6, 1.0, 0.6, 0.4, 0.9, 1.0, 0.9])[:, None]
+            ssvep = np.sin(2 * np.pi * self.target_freq * t) + 0.5 * np.sin(4 * np.pi * self.target_freq * t)
+            eeg += self.snr * 10.0 * gains * ssvep
+        return eeg
