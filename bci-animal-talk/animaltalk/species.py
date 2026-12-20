@@ -174,7 +174,7 @@ for _entry in load_catalog():
             "(ultrasound). Needs an ultrasonic speaker and a 192 kHz or faster sound card.")
 
 
-def _group_estimates(min_members: int = 5) -> dict:
+def _group_estimates(min_members: int = 4) -> dict:
     """A fallback for any animal not in the catalog: the typical range of its group.
 
     Uses the geometric middle (median in log frequency) of the measured species

@@ -2,7 +2,11 @@
 
 Uses an **OpenBCI Ultracortex Mark IV headset with the 8-channel Cyton board** to let a person "say" English phrases to an animal with their brain, and to hear the animal's activity back in English.
 
-Supports **166 animals**: mammals, marine mammals, birds, reptiles, amphibians, fish, insects and spiders. Each one's cues are built from its measured hearing or vibration range, gathered by web research, with a source for every entry. For any animal not listed, there are group estimates (`any_mammal`, `any_bird`, `any_fish`, `any_reptile`, `any_amphibian`, `any_marine_mammal`). Snapping turtles and ant colonies have hand-tuned cue sets.
+It has two modes:
+- **Conversation mode** (new): you and the animal share a small set of words. You say them with your brain. The animal answers, and can start the conversation itself, by pressing or going to a word. Everything is written down as an English transcript. See [Have a conversation](#have-a-conversation).
+- **Basic mode:** you send a phrase, and the program describes how active the animal is afterwards.
+
+Supports **165 animals**: mammals, marine mammals, birds, reptiles, amphibians, fish, insects and spiders. Each one's cues are built from its measured hearing or vibration range, gathered by web research, with a source for every entry. For any animal not listed, there are group estimates (`any_mammal`, `any_bird`, `any_fish`, `any_reptile`, `any_amphibian`, `any_marine_mammal`). Snapping turtles and ant colonies have hand-tuned cue sets.
 
 ## How it works, in plain English
 
@@ -17,10 +21,111 @@ Supports **166 animals**: mammals, marine mammals, birds, reptiles, amphibians, 
 5. **The animal learns what each signal means.** This is the honest key point: an animal learns a signal the way a dog learns a whistle. You always play "Food is here." right before food appears, and over time the animal connects the two. Each phrase lists the training it needs (see `species.py`, or run the `cues` command).
 6. **The animal "talks back" in English.** A microphone, hydrophone or vibration sensor records the animal, and the software describes the activity in English, such as "The turtle is moving a little." or "The colony is signaling strongly. They may be alarmed or recruiting."
 
+## Have a conversation
+
+This is the closest thing to a real two-way conversation that today's science supports. You and the animal share a few words. Each word has its own sound and its own picture. You say a word with your brain. The animal says a word by touching it or going to it. Either of you can start.
+
+**The words:** FOOD, HELLO, ALL CLEAR, YES, NO, PLAY, OUTSIDE, PET ME, WATER and ALL DONE. Start with two to six. A word only keeps its meaning if what it promises always follows, so "FOOD" must always be followed by food.
+
+**How you speak.** Your screen shows four flickering boxes, for example "Do you want food?", "Which one: play or outside?", "Say something" and "Rest". Look at a box and the headset picks it. The word's sound plays and its picture appears on the animal's screen.
+
+**How the animal speaks.** There are three ways. The program picks the usual one for the species, and you can change it with `--answer`.
+
+| Way | Usual for | How it works |
+|---|---|---|
+| `board` | Dogs, cats, horses, parrots and other mammals and birds | A tablet or touch screen shows a tile for each word. The animal presses one with its nose, paw or beak. It can press at any time, which is how it starts a conversation. |
+| `watch` | Reptiles, amphibians, fish, insects | The animal's screen shows a word picture on the left or the right. The animal goes to a side. You report which side with the headset, without seeing which word was where, so you can't steer the answer. |
+| `stations` | Experimental | Two microphones or vibration sensors work out which side the animal went to. This has never been tried on real equipment. |
+
+**What a conversation looks like** (this one is from the built-in simulation):
+
+```
+[00:00:12] You: Do you want food?
+[00:00:14] Rex: YES  (pressed the tile after 3 s)
+[00:00:20] (You gave food. Rex took it.)
+[00:00:23] Rex: PLAY  (pressed the tile on its own)
+[00:00:29] You: Yes. OK.
+[00:00:35] (You started a game. Rex joined in.)
+[00:00:47] You: Which one: play or outside?
+[00:00:52] Rex: OUTSIDE  (pressed the tile after 4 s)
+```
+
+### Try it
+
+```bash
+# 1. Watch a pretend conversation (no headset, no animal, takes a few seconds)
+python -m animaltalk converse
+
+# 2. Practice with the real screens by clicking the boxes with a mouse (no headset)
+python -m animaltalk converse --board mouse --species dog --name Rex
+
+# 3. The real thing, with the headset
+python -m animaltalk converse --board cyton --port /dev/ttyUSB0 --species dog --name Rex --swap-tiles
+
+# 4. See what the conversations so far actually show
+python -m animaltalk evidence conversation/conversation.jsonl
+```
+
+Steps 2 and 3 print two web addresses. Open the first one full screen in front of you: it shows your flickering boxes and the transcript. Open the second one on the animal's screen.
+
+- **A tablet as the animal's screen:** add `--host 0.0.0.0`, then open `http://<your computer's address>:8765/animal` on the tablet. Only do this on a home network you trust.
+- **Your own voice:** record one file per word (`food.wav`, `play.wav` and so on) and add `--voices my_words/`. Animals such as dogs know your voice better than a tone.
+- **A slow animal:** add `--wait 120` to give it two minutes to answer instead of 20 seconds.
+- **`--swap-tiles`:** for a touch screen. It shows the two options of a "which one?" question in a random left or right order. Without it the program can't tell a real choice from a habit of pressing one side.
+
+### Is it a real conversation? The four signs
+
+Animals are very good at looking as if they understand (a horse called Clever Hans famously "did sums" by reading his owner's face). So the program keeps score, and only ticks a sign when the numbers back it up.
+
+| Sign | What it means | How it is checked |
+|---|---|---|
+| 1. Answers your questions | It responds to the question, not to any sound | It accepts offers much more often than it does anything after a plain "Hello" |
+| 2. Chooses on purpose | It picks the thing, not the side | It keeps picking the same option when the two options swap sides |
+| 3. Means what it says | It wants what it asked for | It takes what it asked for at least 8 times out of 10 |
+| 4. Starts conversations | It speaks without being asked | It uses words on its own, and takes what it asked for |
+
+When all four are ticked, you and the animal are exchanging a few words that mean something to both of you. Expect this to take weeks of short daily sessions. In the simulation, a pretend animal that understands gets four ticks in a long session, and pretend animals that only press one side, press at random or stay silent get none (now and then one sign is left undecided).
+
+### Reptiles
+
+Conversation mode works with every reptile in the list, and each one uses the `watch` way of answering unless you choose another:
+
+`snapping_turtle`, `red_eared_turtle`, `sea_turtle`, `hermann_tortoise`, `tokay_gecko`, `green_anole_lizard`, `royal_python`, `stokes_sea_snake`, `american_alligator`, and `any_reptile` for any other reptile (bearded dragon, box turtle, iguana and so on).
+
+```bash
+python -m animaltalk converse --species hermann_tortoise --name Sheldon                 # pretend run
+python -m animaltalk converse --board cyton --port /dev/ttyUSB0 --species snapping_turtle --name Shelly --wait 120
+```
+
+What published research says, and how the program uses it:
+
+- **Turtles and tortoises can do this kind of task.** Pond turtles and tortoises have learned to pick one of two pictures for food, and remembered it years later. So the starting pair for reptiles is two pictures: FOOD and ALL CLEAR.
+- **Use the pictures, not the sounds.** Turtles learned sound cues very slowly in studies (hundreds of tries to do slightly better than chance). The sound still plays, but treat the picture as the real word.
+- **Make the pictures very different.** Lizards in one study learned light against dark more easily than patterns. FOOD is a bright yellow circle and ALL CLEAR is a dark blue bar, so they differ in brightness, colour and shape.
+- **Reptiles get side habits.** Many turtles simply prefer one side. That is why the program swaps the sides, and why sign 2 only counts when the favourite word has been on both sides.
+- **A tortoise may be able to use a touch screen.** Red-footed tortoises learned one in a study. To try it: `--answer board --words food,calm --offer food --choice food,calm --swap-tiles`.
+- **Go slowly.** Reptiles move slowly and eat little, so plan on a handful of questions a day. Work when the animal is warm and active. The program waits as long as it takes for you to report what the animal did.
+
+What is not known:
+
+- **Snapping turtles:** no learning study and no hearing measurement was found for the common snapping turtle. The program borrows the hearing range of its relative, the red-eared slider.
+- **Snakes:** no study of this kind was found for snakes. They also eat rarely, so food is a poor reward. Treat snakes as an open experiment.
+- **Alligators and sea turtles** are in the list because their hearing has been measured. Working with them is a job for trained keepers.
+
+Safety: keep the screen outside the tank or enclosure, keep your hands away from a snapping turtle's head, and wash your hands after touching a reptile or its water.
+
+### The honest limits
+
+- **It is a shared set of signals, not language.** The best study of dogs with word buttons found they respond properly to words like "play" and "outside", and found nothing like sentences or conversation. No device translates animal sounds into sentences.
+- **It has not been tried with a real animal or a real headset.** Everything here was tested with simulated brain signals, pretend animals and a web browser.
+- **You are the judge.** "Took it" and "ignored it" are your reports, and in `watch` mode so is the side. Being hidden from the layout and sitting still in the headset reduce the chance of steering the animal, but don't remove it.
+- **The headset is slow and imperfect.** With dry electrodes, expect each pick to take six seconds or more, and expect mistakes. That is why a box needs two matching readings before it counts.
+- **Ant colonies:** no study was found showing ants learn that a vibration means food. Conversation mode runs for `ant_colony`, but it is a pure experiment.
+
 ## What this can and can't do
 
-- **It can:** let you send a small set of signals hands-free, using only your brain, and turn the animal's sounds and movement into simple English descriptions. With training, the animal can learn to respond to your signals.
-- **It can't:** read your thoughts or words, or translate an animal's "language". EEG from 8 electrodes can only reliably pick out a few choices like these four boxes. The listening side measures how active the animal is, not what it means.
+- **It can:** let you say a small set of words hands-free, using only your brain; let the animal answer or start with its own words; keep an honest score of whether the animal really understands; and turn the animal's sounds and movement into simple English descriptions.
+- **It can't:** read your thoughts or words, or translate an animal's "language". EEG from 8 electrodes can only reliably pick out a few choices like these four boxes. The animal can only say the words it has been taught.
 
 ## Which animals?
 
@@ -32,6 +137,8 @@ python -m animaltalk animals --key dog       # cue details and sources for one a
 ```
 
 For each animal, the three phrases become tones inside its measured hearing range, centered on its most sensitive frequencies where those are known. Each phrase also has its own rhythm, so the animal can tell them apart by pattern as well as pitch. The ranges live in `animaltalk/data/animals.json`. To add an animal, add one entry with its range and a source.
+
+**How accurate is the list?** 42 of the entries were re-checked against the original studies. 27 were right, 14 needed corrections (now made), and 1 was removed because its source had been withdrawn. The other 124 entries have not been re-checked yet, so about 1 in 7 of those may have a wrong number. Run `animals --key <name>` to see the source for any entry.
 
 **Why not every animal on Earth?** About 1.5 million animal species have been described, and hearing has been measured for only a few hundred. The catalog includes an animal only when a published range was found, and the research results were curated by hand: entries that described sounds an animal makes (not senses), or that contradicted themselves, were dropped. Some limits:
 - **Animals not in the catalog:** use the group estimate (for example `--species any_bird`). It takes the middle of the measured species in that group and says clearly that it's an estimate. There is no estimate for insects and spiders, because they vary too much.
@@ -48,11 +155,17 @@ For each animal, the three phrases become tones inside its measured hearing rang
 | OpenBCI Ultracortex Mark IV | 8 electrodes |
 | OpenBCI Cyton board + USB dongle | 8 channels, 250 Hz |
 | Monitor at 60 Hz | Shows the flickering boxes |
+| Conversation mode: a tablet or second screen for the animal | Shows the word pictures or tiles. Protect it from water, claws and beaks |
 | Turtle: underwater speaker or a tactile exciter on the tank | Keep the volume low |
 | Ants: small tactile/vibration exciter (bass shaker) touching the nest or foraging surface | Very low amplitude |
 | Optional: hydrophone, contact mic or geophone | For the "listen" side |
 
 **Electrode placement:** the default Ultracortex layout is Fp1, Fp2, C3, C4, P7, P8, O1, O2. For best results, move the electrode nodes toward the back of the head: PO7, PO3, POz, PO4, PO8, O1, Oz, O2. Put the reference and ground clips on the earlobes.
+
+**Your own safety and comfort:**
+- **Flickering light can trigger seizures in people with photosensitive epilepsy.** Don't use this if that applies to you or to anyone who can see the screen.
+- Dry electrodes start to hurt after a while. Keep sessions under about 30 minutes.
+- Calibrate again each time you put the headset on. Moving the headset changes the signal.
 
 ## Setup
 
@@ -145,6 +258,8 @@ Keep your key out of code and chat. The real-hardware path uses the same circuit
 
 ## Animal welfare
 
+- Keep sessions short, and stop if the animal walks away, hides or seems stressed. "No answer" is an answer.
+- Never hold back food or water to make an animal "talk". Use part of its normal meal as the reward.
 - Start quiet and stay quiet. Loud or sudden sounds and vibrations stress turtles and can trigger alarm behavior in ant colonies.
 - Only use each signal for what it promises. If "Food is here." isn't followed by food, the animal unlearns it.
 - Don't repeatedly trigger alarm-like vibration in an ant nest.
@@ -154,6 +269,12 @@ Keep your key out of code and chat. The real-hardware path uses the same circuit
 
 | File | What it does |
 |---|---|
+| `animaltalk/conversation.py` | Runs the conversation: whose turn it is, what was said, the transcript |
+| `animaltalk/words.py` | The shared words, each with a sound and a picture |
+| `animaltalk/menu.py` | The four-box menus you choose from |
+| `animaltalk/channels.py` | The three ways an animal can answer, and the pretend animals |
+| `animaltalk/evidence.py` | The four signs: is it a real conversation? |
+| `animaltalk/server.py`, `animaltalk/web/` | Your screen and the animal's screen |
 | `animaltalk/acquisition.py` | Reads the Cyton through BrainFlow, or simulates EEG |
 | `animaltalk/quality.py` | Checks each electrode (unplugged, maxed out, noisy) |
 | `animaltalk/calibration.py` | Tunes the decoder to each person |
@@ -171,6 +292,8 @@ Keep your key out of code and chat. The real-hardware path uses the same circuit
 
 ## Next steps
 
+- Try conversation mode with a real headset and a real animal, starting with two words.
+- Re-check the remaining 124 catalog entries against their sources, and add more reptiles.
 - Add more phrases (6 to 8 boxes is possible with 8 channels, at lower accuracy).
 - Collect real labelled recordings for `learn`. The demo sounds are synthetic.
 - Ultrasonic output (192 kHz sound card) for bats, rodents, dolphins and moths.

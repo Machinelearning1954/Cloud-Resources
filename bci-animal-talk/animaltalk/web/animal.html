@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Animal Talk: the animal's board</title>
+<style>
+  html, body { height: 100%; }
+  body { margin: 0; background: #000; color: #000; font: 800 5vmin system-ui, sans-serif; overflow: hidden;
+         touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  #board { height: 100%; display: grid; gap: 3vmin; padding: 3vmin; box-sizing: border-box; }
+  .tile { border: 0; border-radius: 4vmin; display: flex; flex-direction: column; align-items: center; justify-content: center;
+          gap: 1vmin; font: inherit; color: #000; transition: transform .08s, filter .08s; }
+  .tile .sym { font-size: 16vmin; line-height: 1; }
+  .tile.hit { transform: scale(.94); filter: brightness(1.6); }
+  #gate { position: fixed; inset: 0; background: #111; color: #fff; display: flex; flex-direction: column; align-items: center;
+          justify-content: center; text-align: center; gap: 20px; padding: 8vmin; font: 600 22px system-ui, sans-serif; }
+  #gate p { font-weight: 400; max-width: 34em; margin: 0; }
+  #gate button { font: 600 24px system-ui, sans-serif; padding: 14px 36px; border-radius: 10px; border: 0; background: #fff; color: #000; }
+</style>
+</head>
+<body>
+<div id="board"></div>
+<div id="gate">
+  <div>The animal's board</div>
+  <p>A person taps Start once (this lets the page make sound). After that the tiles are for the animal:
+     each tile says its word out loud and sends it to your screen. Wired buttons that type the number keys 1 to 9 work too.</p>
+  <p>Keep the volume low, and make sure the tablet is fixed down and safe to paw, peck or nose.</p>
+  <button id="start">Start</button>
+</div>
+<script>
+  const board = document.getElementById("board");
+  const DEBOUNCE_MS = 1200;   // one press = one word, even from an excited paw
+  let ctx = null, buffers = {}, seq = -1, lastSound = null, lastPress = 0, shown = "", order = [], pageAudio = true;
+
+  async function load(word) {
+    if (!ctx || buffers[word]) return buffers[word];
+    try {
+      const data = await (await fetch(`/sound/${encodeURIComponent(word)}.wav`)).arrayBuffer();
+      buffers[word] = await ctx.decodeAudioData(data);
+    } catch (e) { /* no sound for this word */ }
+    return buffers[word];
+  }
+
+  async function play(word, side) {
+    const buf = await load(word);
+    if (!buf) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    let node = src;
+    if (ctx.createStereoPanner && side !== "both") {
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = side === "left" ? -1 : 1;
+      src.connect(pan);
+      node = pan;
+    }
+    node.connect(ctx.destination);
+    src.start();
+  }
+
+  function press(word, el) {
+    const now = performance.now();
+    if (now - lastPress < DEBOUNCE_MS) return;
+    lastPress = now;
+    if (el) { el.classList.add("hit"); setTimeout(() => el.classList.remove("hit"), 250); }
+    play(word, "both");   // the tile says its own word: the same sound the person uses for it
+    fetch("/press", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({word})});
+  }
+
+  function brightness(hex) {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  // tiles: a list of words to show, left to right. A null entry is an empty (dark) place.
+  function draw(tiles) {
+    const key = tiles.map(t => t ? t.key : "-").join(",");
+    if (key === shown) return;
+    shown = key;
+    order = tiles;
+    board.textContent = "";
+    const tall = window.innerHeight > window.innerWidth;  // a phone or tablet held upright
+    const cols = tiles.length <= 2 ? Math.max(tiles.length, 1) : (tiles.length <= 4 || tall) ? 2 : 3;
+    board.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    tiles.forEach(t => {
+      if (!t) { board.appendChild(document.createElement("div")); return; }
+      const b = document.createElement("button");
+      b.className = "tile";
+      b.style.background = t.color;
+      b.style.color = brightness(t.color) < 0.25 ? "#fff" : "#000";  // keep the shape visible on dark tiles
+      const sym = document.createElement("div"); sym.className = "sym"; sym.textContent = t.symbol;
+      const lab = document.createElement("div"); lab.textContent = t.label;
+      b.append(sym, lab);
+      b.addEventListener("pointerdown", e => { e.preventDefault(); press(t.key, b); });
+      board.appendChild(b);
+      load(t.key);
+    });
+  }
+
+  async function poll() {
+    try {
+      const s = await (await fetch("/state", {cache: "no-store"})).json();
+      pageAudio = s.page_audio;
+      if (lastSound === null) lastSound = s.sounds.length ? s.sounds[s.sounds.length - 1].n : 0;  // don't replay old sounds
+      if (s.seq !== seq) {
+        seq = s.seq;
+        // During a question the words are shown alone, in the left/right places chosen for this question.
+        const q = s.question;
+        const word = k => (k && s.words[k]) || null;
+        draw(q && q.sides ? [word(q.sides.left), word(q.sides.right)] : s.tiles.map(word).filter(Boolean));
+        for (const snd of s.sounds) {
+          if (snd.n > lastSound) { lastSound = snd.n; if (pageAudio && ctx) await playAndWait(snd); }
+        }
+      }
+    } catch (e) { /* keep trying */ }
+    setTimeout(poll, 250);
+  }
+
+  async function playAndWait(snd) {
+    const buf = await load(snd.word);
+    if (!buf) return;
+    play(snd.word, snd.side);
+    await new Promise(r => setTimeout(r, buf.duration * 1000 + 150));
+  }
+
+  window.addEventListener("resize", () => { const t = order; shown = ""; draw(t); });
+
+  document.addEventListener("keydown", e => {
+    const i = "123456789".indexOf(e.key);
+    if (i >= 0 && order[i]) press(order[i].key, board.children[i]);
+  });
+
+  document.getElementById("start").addEventListener("click", async () => {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    await ctx.resume();
+    document.getElementById("gate").style.display = "none";
+    order.forEach(t => t && load(t.key));
+    try { if (navigator.wakeLock) await navigator.wakeLock.request("screen"); } catch (e) { /* optional */ }
+  });
+  poll();
+</script>
+</body>
+</html>

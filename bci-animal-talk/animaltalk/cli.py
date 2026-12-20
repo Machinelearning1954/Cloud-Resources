@@ -10,6 +10,9 @@
   python -m animaltalk animals   --group bird
   python -m animaltalk learn     --species snapping_turtle --data recordings/ --kernel both
   python -m animaltalk compute
+  python -m animaltalk converse  --species dog --name Rex --board cyton --port /dev/ttyUSB0
+  python -m animaltalk converse  --species dog --name Rex --board sim
+  python -m animaltalk evidence  conversation/conversation.jsonl
 """
 
 import argparse
@@ -23,7 +26,8 @@ import glob
 
 import numpy as np
 
-from . import audio_io, behavior, calibration, compute, quality, training
+from . import audio_io, behavior, calibration, channels, compute, conversation, evidence, quality, training
+from . import words as vocab
 from .acquisition import CytonStream, SimulatedStream
 from .config import SSVEP_FREQS, DecoderConfig
 from .listen import activity_level, describe
@@ -255,6 +259,156 @@ def cmd_animals(args) -> None:
             print(f"Can't be reached with ordinary speakers: {reason}")
 
 
+BOARD_GROUPS = ("mammal", "marine mammal", "bird")  # animals that can press or peck a tile
+
+
+def default_answer(species) -> str:
+    return "board" if species.group in BOARD_GROUPS else "watch"
+
+
+def sim_animal(kind: str, offers: tuple, choice: tuple, tiles: tuple, seed) -> channels.SimAnimal:
+    asks = tuple(w for w in tiles if w in vocab.GIVABLE) or ("food",)
+    if kind == "smart":       # understands most questions and has real preferences
+        return channels.SimAnimal(understands=0.9, prefers={choice: (choice[0], 0.85)},
+                                  wants={w: 0.9 for w in offers}, initiates=0.6, asks_for=asks,
+                                  takes=0.95, wanders=0.03, seed=seed)
+    if kind == "side-habit":  # understands nothing; always goes left
+        return channels.SimAnimal(understands=0.0, habit="left", initiates=0.0, asks_for=asks, wanders=0.6, seed=seed)
+    if kind == "random":      # understands nothing; picks a side at random
+        return channels.SimAnimal(understands=0.0, habit="random", initiates=0.0, asks_for=asks, wanders=0.6, seed=seed)
+    return channels.SimAnimal(understands=0.0, habit="nothing", initiates=0.0, asks_for=(), wanders=0.05, seed=seed)
+
+
+def default_name(species) -> str:
+    """What to call the animal when no --name is given: "Dog", "Common snapping turtle", "Reptile"."""
+    name = species.group if species.key.startswith("any_") else species.name.split(" (")[0]
+    return name[:1].upper() + name[1:]
+
+
+def cmd_converse(args) -> None:
+    species = SPECIES[args.species]
+    args.name = args.name or default_name(species)
+    answer = args.answer or default_answer(species)
+    board = answer == "board"
+    try:
+        tiles = vocab.parse_words(args.words, vocab.BOARD_STARTER if board else vocab.STATION_STARTER)
+        offers = vocab.parse_words(args.offer, ("food", "play") if board else ("food",))
+        choice = vocab.parse_words(args.choice, ("play", "outside") if board else ("food", "calm"))
+    except ValueError as e:
+        raise SystemExit(str(e))
+    if len(choice) != 2:
+        raise SystemExit("--choice needs exactly two words, for example --choice play,outside")
+    if not 1 <= len(offers) <= 2:
+        raise SystemExit("--offer takes one or two words, for example --offer food,play")
+    if board:
+        missing = [w for w in choice if w not in tiles]
+        missing += [w for w in offers if w not in tiles and "yes" not in tiles]
+        if missing:
+            raise SystemExit(f"The animal's board has no tile for: {', '.join(sorted(set(missing)))}. "
+                             f"Add it with --words (now: {', '.join(tiles)}).")
+
+    settings = conversation.Settings(name=args.name, words=tiles, offers=offers, choice=choice,
+                                     window_s=args.wait, swap_tiles=args.swap_tiles)
+    cfg = DecoderConfig(notch_hz=args.mains)
+    if args.board == "cyton" and os.path.exists(args.calibration):
+        cfg = calibration.apply(args.calibration, cfg)
+        print(f"Using your calibration from {args.calibration}.")
+    all_words = tuple(dict.fromkeys(tiles + offers + choice + ("hello", "food", "calm", "yes", "no", "done")))
+    sounds = {}
+    for w in all_words:
+        wave, rate = vocab.word_sound(species, w, args.voices)
+        sounds[w] = (audio_io.limit(wave, args.max_volume), rate)
+
+    print(f"Conversation with {args.name} ({species.name})")
+    print("How it answers: " + {
+        "board": "pressing word tiles",
+        "watch": "going to the left or right side, which you report",
+        "stations": "going to one of two stations, picked up by microphones"}[answer])
+    if species.caveat:
+        print(f"Note: {species.caveat}")
+
+    # ---- everything simulated: a pretend person and a pretend animal, in fast-forward
+    if args.board == "sim":
+        animal = sim_animal(args.sim_animal, offers, choice, tiles, args.seed)
+        channel = (channels.SimBoard(tiles, animal) if board
+                   else channels.SimWatch(animal) if answer == "watch"
+                   else channels.SimStations(animal, species.sense_band_hz, seed=args.seed))
+        plan = [("offer", w) for w in offers] + [("choice",) + choice, ("say", "hello"), ("rest",)]
+        pilot = conversation.SimPilot(plan, seed=args.seed)
+        stream = SimulatedStream(None, seed=args.seed)
+        picker = conversation.HeadsetPicker(stream, SSVEPDecoder(cfg), args.confirm, pilot)
+        print(f"SIMULATION: a pretend person and a pretend '{args.sim_animal}' animal. No real time passes.\n")
+        convo = conversation.Conversation(species, picker, channel, settings, out_dir=args.out,
+                                          clock=conversation.VirtualClock(), seed=args.seed, simulated=True,
+                                          echo=None if args.quiet else print)
+        convo.run(args.rounds or 600)
+        print()
+        print(evidence.report(convo.rows, args.name))
+        return
+
+    # ---- a real animal
+    from .server import Hub, Server
+
+    live_audio = audio_io.available()
+    stations = answer == "stations"
+    if stations and not live_audio:
+        raise SystemExit("Stations need a sound card with stereo in and out, and the sounddevice package "
+                         "(pip install sounddevice). Or use --answer watch.")
+    use_local = live_audio and (args.play or stations)
+    hub = Hub(args.name, tiles if board else (), cfg.freqs, sounds, page_audio=not use_local,
+              clickable=args.board == "mouse")
+    if board:
+        channel = channels.BoardChannel(tiles)
+        hub.on_press = channel.press
+    elif answer == "watch":
+        channel = channels.WatchChannel()
+    else:
+        band = (species.sense_band_hz[0], min(species.sense_band_hz[1], AUDIO_RATE / 2 * 0.9))
+        channel = channels.StationChannel(channels.LiveStationSource(AUDIO_RATE), AUDIO_RATE, band)
+        input(f"Measuring the background at both stations. Keep {args.name} away from them, then press Enter.")
+        channel.calibrate(5.0)
+    speaker = conversation.LocalSpeaker(sounds, args.max_volume) if use_local else conversation.PageSpeaker(hub, sounds)
+
+    server = Server(hub, args.host, args.http_port).start()
+    shown = "127.0.0.1" if args.host in ("127.0.0.1", "localhost") else "<this computer's address>"
+    print(f"\nYour screen:        http://127.0.0.1:{server.port}/")
+    if not stations:
+        print(f"{args.name}'s screen: http://{shown}:{server.port}/animal")
+        if shown == "127.0.0.1":
+            print("  (To use a tablet as the animal's screen, start again with --host 0.0.0.0 on a home network you trust.)")
+    if answer == "watch":
+        print(f"Put {args.name}'s screen where {args.name} can see it and you cannot. You will report which side "
+              f"{args.name} goes to without knowing which word was there.")
+    print(f"Transcript and log: {args.out}/   Stop with Ctrl+C.\n")
+
+    def start(picker) -> None:
+        if args.board == "mouse":
+            hub.on_click = picker.click
+        convo = conversation.Conversation(species, picker, channel, settings, speaker, args.out, hub, seed=args.seed)
+        try:
+            convo.run(args.rounds)
+        finally:
+            server.stop()
+            if hasattr(channel, "source") and hasattr(channel.source, "close"):
+                channel.source.close()
+        print(f"\nSee what the log shows so far:  python -m animaltalk evidence {args.out}/conversation.jsonl")
+
+    if args.board == "mouse":
+        print("Practice mode: click the boxes on your screen. No headset is used.")
+        start(conversation.ClickPicker())
+    else:
+        with CytonStream(args.port) as stream:
+            if not signal_ok(stream, verbose=False):
+                print("Warning: several electrodes have a poor signal. Run `check` for details.")
+            start(conversation.HeadsetPicker(stream, SSVEPDecoder(cfg), args.confirm))
+
+
+def cmd_evidence(args) -> None:
+    rows = evidence.load(args.logs)
+    name = args.name or next((r["name"] for r in rows if r.get("name")), "the animal")
+    print(evidence.report(rows, name))
+
+
 def add_board_args(p) -> None:
     p.add_argument("--board", choices=["cyton", "sim"], default="sim")
     p.add_argument("--port", default="/dev/ttyUSB0", help="Cyton USB dongle serial port (Windows: COM3 etc.)")
@@ -329,6 +483,43 @@ def main(argv=None) -> None:
     an.add_argument("--group", default="", help="filter by group: mammal, bird, fish, reptile, insect...")
     an.add_argument("--key", choices=SPECIES, default=None, help="show details for one animal")
     an.set_defaults(func=cmd_animals)
+
+    cv = sub.add_parser("converse", help="take turns with an animal in a small set of shared words")
+    cv.add_argument("--board", choices=["cyton", "sim", "mouse"], default="sim",
+                    help="cyton = the headset; mouse = practice by clicking; sim = pretend person and animal")
+    cv.add_argument("--port", default="/dev/ttyUSB0", help="Cyton USB dongle serial port (Windows: COM3 etc.)")
+    cv.add_argument("--seed", type=int, default=None)
+    cv.add_argument("--mains", type=float, default=60.0, help="mains frequency to notch out (50 or 60)")
+    cv.add_argument("--species", choices=SPECIES, default="dog")
+    cv.add_argument("--name", default=None, help="the animal's name, used in the transcript")
+    cv.add_argument("--answer", choices=["board", "watch", "stations"], default=None,
+                    help="how the animal answers: board = it presses word tiles; watch = it goes left or right and "
+                         "you report it; stations = microphones detect the side (experimental). "
+                         "Default: board for mammals and birds, watch for the rest")
+    cv.add_argument("--words", default=None, help=f"the animal's tiles, e.g. food,play,yes,no (from: {', '.join(vocab.WORD_BY_KEY)})")
+    cv.add_argument("--offer", default=None, help="one or two things you can offer, e.g. food,play")
+    cv.add_argument("--choice", default=None, help="the two options for 'which one?', e.g. play,outside")
+    cv.add_argument("--wait", type=float, default=20.0, help="seconds to wait for the animal's answer")
+    cv.add_argument("--confirm", type=int, default=2, help="matching readings needed before a box counts")
+    cv.add_argument("--rounds", type=int, default=0, help="stop after this many readings (0 = until Ctrl+C)")
+    cv.add_argument("--calibration", default=DEFAULT_CALIBRATION)
+    cv.add_argument("--voices", default=None, help="folder of your own recordings, one per word (food.wav, play.wav...)")
+    cv.add_argument("--swap-tiles", action="store_true",
+                    help="touch-screen board: show the two options of a 'which one?' question in random left/right order")
+    cv.add_argument("--play", action="store_true", help="play words from this computer instead of the animal's tablet")
+    cv.add_argument("--max-volume", type=float, default=audio_io.MAX_AMPLITUDE, help="volume cap, 0-1 (default 0.3)")
+    cv.add_argument("--host", default="127.0.0.1", help="0.0.0.0 lets a tablet on your home network show the board")
+    cv.add_argument("--http-port", type=int, default=8765)
+    cv.add_argument("--sim-animal", choices=["smart", "side-habit", "random", "silent"], default="smart",
+                    help="simulation only: what kind of pretend animal to talk to")
+    cv.add_argument("--quiet", action="store_true", help="simulation only: print just the evidence summary")
+    cv.add_argument("--out", default="conversation")
+    cv.set_defaults(func=cmd_converse)
+
+    ev = sub.add_parser("evidence", help="check a conversation log for signs the exchange is real")
+    ev.add_argument("logs", nargs="+", help="conversation.jsonl file(s)")
+    ev.add_argument("--name", default=None)
+    ev.set_defaults(func=cmd_evidence)
 
     args = ap.parse_args(argv)
     args.func(args)

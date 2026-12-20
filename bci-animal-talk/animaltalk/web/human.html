@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animal Talk: your screen</title>
+<style>
+  html, body { height: 100%; }
+  body { margin: 0; background: #000; color: #fff; font: 600 22px system-ui, sans-serif; display: flex; flex-direction: column; }
+  header { padding: 10px 16px 0; }
+  #title { font-size: 24px; }
+  #hint { font-weight: 400; font-size: 16px; color: #9aa0a6; min-height: 22px; }
+  .grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 5vmin; padding: 4vmin 6vmin; box-sizing: border-box; min-height: 0; }
+  .tile { display: flex; align-items: center; justify-content: center; text-align: center; border-radius: 12px;
+          padding: 16px; color: #000; background: #777; text-shadow: 0 0 6px #fff; font-size: clamp(18px, 3.2vmin, 34px); border: 0; font-weight: 600; font-family: inherit; }
+  .tile.click { cursor: pointer; }
+  #log { font: 400 15px ui-monospace, Menlo, monospace; color: #c8ccd0; padding: 8px 16px 12px; max-height: 24vh; overflow: hidden;
+         display: flex; flex-direction: column; justify-content: flex-end; white-space: pre-wrap; }
+  #log div:last-child { color: #fff; }
+  #wait { position: fixed; inset: 0; background: #000c; display: none; align-items: center; justify-content: center; text-align: center; padding: 8vmin; font-size: 30px; }
+  #gate { position: fixed; inset: 0; background: #111; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 8vmin; gap: 20px; }
+  #gate p { font-weight: 400; max-width: 34em; margin: 0; }
+  #gate button { font: 600 24px system-ui, sans-serif; padding: 14px 36px; border-radius: 10px; border: 0; background: #fff; color: #000; cursor: pointer; }
+</style>
+</head>
+<body>
+<header><div id="title">Connecting…</div><div id="hint"></div></header>
+<div class="grid" id="grid"></div>
+<div id="log"></div>
+<div id="wait"></div>
+<div id="gate">
+  <div>This screen flickers.</div>
+  <p>Flickering light can trigger seizures in people with photosensitive epilepsy. Do not use it if that applies to you
+     or to anyone who can see this screen. Stop if you feel unwell, and rest your eyes every few minutes.</p>
+  <p>Sit about an arm's length away, make this window full screen, and look steadily at the box you want.</p>
+  <button id="start">Start</button>
+</div>
+<script>
+  const grid = document.getElementById("grid");
+  let freqs = [], tiles = [], seq = -1, running = false, paused = false, clickable = false;
+
+  function build(n) {
+    grid.textContent = "";
+    tiles = [];
+    for (let i = 0; i < n; i++) {
+      const d = document.createElement("button");
+      d.className = "tile";
+      d.addEventListener("click", () => {
+        if (!clickable) return;
+        fetch("/click", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({index: i})});
+      });
+      grid.appendChild(d);
+      tiles.push(d);
+    }
+  }
+
+  async function poll() {
+    try {
+      const s = await (await fetch("/state", {cache: "no-store"})).json();
+      if (s.seq !== seq) {
+        seq = s.seq;
+        if (tiles.length !== s.freqs.length) build(s.freqs.length);
+        freqs = s.freqs;
+        clickable = s.clickable;
+        document.getElementById("title").textContent = s.title;
+        document.getElementById("hint").textContent = s.hint;
+        tiles.forEach((d, i) => { d.textContent = s.labels[i] || ""; d.classList.toggle("click", clickable); });
+        const log = document.getElementById("log");
+        log.textContent = "";
+        s.transcript.slice(-7).forEach(t => { const d = document.createElement("div"); d.textContent = t; log.appendChild(d); });
+        const w = document.getElementById("wait");
+        paused = !!s.waiting;
+        w.style.display = paused ? "flex" : "none";
+        w.textContent = s.waiting;
+      }
+    } catch (e) {
+      document.getElementById("title").textContent = "Lost contact with the program. Is `converse` still running?";
+    }
+    setTimeout(poll, 300);
+  }
+
+  // Brightness follows a sine wave of real time, so the flicker rate is right on any screen (60, 120, 144 Hz...).
+  function tick(now) {
+    if (running) {
+      tiles.forEach((d, i) => {
+        const v = paused ? 110 : Math.round(255 * (0.5 + 0.5 * Math.sin(2 * Math.PI * freqs[i] * now / 1000)));
+        d.style.background = `rgb(${v},${v},${v})`;
+      });
+    }
+    requestAnimationFrame(tick);
+  }
+
+  document.getElementById("start").addEventListener("click", () => {
+    document.getElementById("gate").style.display = "none";
+    running = true;
+  });
+  poll();
+  requestAnimationFrame(tick);
+</script>
+</body>
+</html>

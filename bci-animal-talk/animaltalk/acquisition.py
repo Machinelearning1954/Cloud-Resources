@@ -10,12 +10,13 @@ from .config import CYTON_EEG_CHANNELS, CYTON_SAMPLING_RATE
 class CytonStream:
     """OpenBCI Cyton (8 channels, 250 Hz) through BrainFlow. Data is in microvolts."""
 
-    def __init__(self, serial_port: str):
+    def __init__(self, serial_port: str, board_id: int | None = None):
         from brainflow.board_shim import BoardIds, BoardShim, BrainFlowInputParams
 
         params = BrainFlowInputParams()
         params.serial_port = serial_port
-        self.board_id = BoardIds.CYTON_BOARD.value
+        # board_id is only overridden by tests, which use BrainFlow's built-in fake board.
+        self.board_id = BoardIds.CYTON_BOARD.value if board_id is None else board_id
         self.board = BoardShim(self.board_id, params)
         self.eeg_channels = BoardShim.get_eeg_channels(self.board_id)
         self.fs = BoardShim.get_sampling_rate(self.board_id)
@@ -30,11 +31,17 @@ class CytonStream:
         self.board.release_session()
 
     def read(self, seconds: float) -> np.ndarray:
+        """The NEXT `seconds` of brain signal, starting now.
+
+        Anything already waiting in the buffer is thrown away first, so every
+        reading is fresh. Two readings in a row never share any data, which is
+        what makes "hold your gaze for two readings" a real confirmation."""
         n = int(seconds * self.fs)
+        self.board.get_board_data()
         while self.board.get_board_data_count() < n:
-            time.sleep(0.05)
-        data = self.board.get_current_board_data(n)
-        return data[self.eeg_channels, :]
+            time.sleep(0.02)
+        data = self.board.get_board_data(n)
+        return data[self.eeg_channels, :][:, :n]
 
 
 class SimulatedStream:

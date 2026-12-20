@@ -828,8 +828,11 @@
    "group": "fish",
    "medium": "water",
    "low_hz": 50,
-   "high_hz": 2000,
-   "best_hz": null,
+   "high_hz": 3000,
+   "best_hz": [
+    500,
+    1000
+   ],
    "sources": [
     "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
    ]
@@ -1151,11 +1154,14 @@
    "name": "Oyster toadfish (Opsanus tau)",
    "group": "fish",
    "medium": "water",
-   "low_hz": 100,
+   "low_hz": 25,
    "high_hz": 800,
-   "best_hz": null,
+   "best_hz": [
+    40,
+    90
+   ],
    "sources": [
-    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (three toadfish audiograms combined, 25-800 Hz; most sensitive at 40-90 Hz): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
    ]
   },
   {
@@ -1298,11 +1304,11 @@
    "name": "Green anole lizard (Anolis carolinensis)",
    "group": "reptile",
    "medium": "air",
-   "low_hz": 100,
+   "low_hz": 200,
    "high_hz": 7000,
    "best_hz": [
-    1600,
-    2000
+    1000,
+    7000
    ],
    "sources": [
     "Brittan-Powell et al. (2010) The auditory brainstem response in two lizard species: https://pmc.ncbi.nlm.nih.gov/articles/PMC2933256/"
@@ -1317,7 +1323,7 @@
    "high_hz": 600,
    "best_hz": [
     60,
-    500
+    60
    ],
    "sources": [
     "Zdenek et al. (2023) Sound garden: how snakes respond to airborne and groundborne sounds (review of earlier measurements): https://pmc.ncbi.nlm.nih.gov/articles/PMC9928108/"
@@ -1329,10 +1335,13 @@
    "group": "reptile",
    "medium": "substrate",
    "low_hz": 80,
-   "high_hz": 160,
-   "best_hz": null,
+   "high_hz": 500,
+   "best_hz": [
+    80,
+    160
+   ],
    "sources": [
-    "Zdenek et al. (2023) Sound garden (most sensitive range of the royal python): https://pmc.ncbi.nlm.nih.gov/articles/PMC9928108/"
+    "Zdenek et al. (2023) Sound garden (royal python responses 80-500 Hz, most sensitive at 80-160 Hz, citing Christensen et al.): https://pmc.ncbi.nlm.nih.gov/articles/PMC9928108/"
    ]
   },
   {
@@ -1341,10 +1350,10 @@
    "group": "reptile",
    "medium": "air",
    "low_hz": 10,
-   "high_hz": 940,
+   "high_hz": 182,
    "best_hz": null,
    "sources": [
-    "The Auditory Sense in Tortoises, using Hermann's Tortoise as an Example (literature summary): https://www.researchgate.net/publication/265379185"
+    "Gagno (2013) The Auditory Sense in Tortoises, using Hermann's Tortoise as an Example, Radiata 22(2) (10-182 Hz; a small behavioural test, low-quality evidence): https://www.researchgate.net/publication/265379185"
    ]
   },
   {
@@ -1354,9 +1363,12 @@
    "medium": "air",
    "low_hz": 300,
    "high_hz": 2000,
-   "best_hz": null,
+   "best_hz": [
+    300,
+    2000
+   ],
    "sources": [
-    "Bierman et al. (2014) Sound localization in the alligator (ABR): https://pmc.ncbi.nlm.nih.gov/articles/PMC4895920/"
+    "Bierman & Carr (2015) Sound localization in the alligator, Hearing Research 329:11-20 (300-2000 Hz is the band of best hearing; the full range is wider): https://pmc.ncbi.nlm.nih.gov/articles/PMC4895920/"
    ]
   },
   {
@@ -1375,21 +1387,6 @@
    ]
   },
   {
-   "key": "tungara_frog",
-   "name": "Tungara frog (Engystomops pustulosus)",
-   "group": "amphibian",
-   "medium": "air",
-   "low_hz": 100,
-   "high_hz": 3000,
-   "best_hz": [
-    500,
-    1000
-   ],
-   "sources": [
-    "Taylor et al. (2019) Behavioral and neural auditory thresholds in a frog: https://pmc.ncbi.nlm.nih.gov/articles/PMC6595421/"
-   ]
-  },
-  {
    "key": "cope_gray_treefrog",
    "name": "Cope's gray treefrog (Hyla chrysoscelis)",
    "group": "amphibian",
@@ -1397,8 +1394,8 @@
    "low_hz": 350,
    "high_hz": 5000,
    "best_hz": [
-    1300,
-    2600
+    875,
+    1500
    ],
    "sources": [
     "Schrode et al. (2014) Auditory brainstem responses in Cope's gray treefrog: https://pmc.ncbi.nlm.nih.gov/articles/PMC3961062/"
@@ -1475,14 +1472,14 @@
   },
   {
    "key": "termite_colony",
-   "name": "Termite colony (Termitidae)",
+   "name": "Termite colony (measured in Mastotermes darwiniensis)",
    "group": "insect",
    "medium": "substrate",
    "low_hz": 10,
    "high_hz": 2250,
    "best_hz": null,
    "sources": [
-    "Termite vibration sensing: the chordotonal organs and their functional morphology (review): https://pmc.ncbi.nlm.nih.gov/articles/PMC12531595/"
+    "Sansom et al. (2025) Termite Vibration Sensing: The Chordotonal Organs and Their Appendages (how well vibrations travel along the leg, not a measured sensing threshold): https://pmc.ncbi.nlm.nih.gov/articles/PMC12531595/"
    ]
   },
   {
@@ -1491,13 +1488,10 @@
    "group": "arachnid",
    "medium": "substrate",
    "low_hz": 40,
-   "high_hz": 600,
-   "best_hz": [
-    50,
-    100
-   ],
+   "high_hz": 1000,
+   "best_hz": null,
    "sources": [
-    "Barth (2004) Spider senses: technical perfection and biology (slit sensilla): https://www.researchgate.net/publication/7417862"
+    "Barth & Geethabali (1982) slit sense organs of Cupiennius salei: measured 0.1 Hz to 1 kHz, insensitive below about 40 Hz, more sensitive toward 1 kHz; summarised in Barth (2002) Spider senses, Zoology 105:271: https://www.researchgate.net/publication/7417862"
    ]
   },
   {
@@ -1661,8 +1655,8 @@
    "name": "Least weasel (Mustela nivalis)",
    "group": "mammal",
    "medium": "air",
-   "low_hz": 50,
-   "high_hz": 60000,
+   "low_hz": 51,
+   "high_hz": 60500,
    "best_hz": [
     1000,
     16000
@@ -1863,10 +1857,10 @@
    "group": "mammal",
    "medium": "air",
    "low_hz": 716,
-   "high_hz": 105000,
+   "high_hz": 113000,
    "best_hz": [
-    70000,
-    70000
+    20000,
+    20000
    ],
    "sources": [
     "Heffner et al. (2013) Hearing in American leaf-nosed bats IV: the common vampire bat (60 dB SPL limits): https://pmc.ncbi.nlm.nih.gov/articles/PMC3563265/"
@@ -2114,16 +2108,19 @@
    "name": "Japanese quail (Coturnix japonica)",
    "group": "bird",
    "medium": "air",
-   "low_hz": 16,
-   "high_hz": 8000,
-   "best_hz": null,
+   "low_hz": 59.5,
+   "high_hz": 7000,
+   "best_hz": [
+    2000,
+    2000
+   ],
    "sources": [
-    "Strawn & Hill (2020) Japanese quail audiogram from 16 Hz to 8 kHz (60 dB SPL limits): https://pubmed.ncbi.nlm.nih.gov/32507950/"
+    "Strawn & Hill (2020) Japanese quail audiogram (60 dB SPL limits 59.5 Hz to 7 kHz; most sensitive at 2 kHz): https://pubmed.ncbi.nlm.nih.gov/32507950/"
    ]
   },
   {
    "key": "barn_owl",
-   "name": "Barn owl (Tyto furcata)",
+   "name": "European barn owl (Tyto alba)",
    "group": "bird",
    "medium": "air",
    "low_hz": 200,
