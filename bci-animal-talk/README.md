@@ -138,7 +138,7 @@ python -m animaltalk animals --key dog       # cue details and sources for one a
 
 For each animal, the three phrases become tones inside its measured hearing range, centered on its most sensitive frequencies where those are known. Each phrase also has its own rhythm, so the animal can tell them apart by pattern as well as pitch. The ranges live in `animaltalk/data/animals.json`. To add an animal, add one entry with its range and a source.
 
-**How accurate is the list?** 42 of the entries were re-checked against the original studies. 27 were right, 14 needed corrections (now made), and 1 was removed because its source had been withdrawn. The other 124 entries have not been re-checked yet, so about 1 in 7 of those may have a wrong number. Run `animals --key <name>` to see the source for any entry.
+**How accurate is the list?** 42 of the entries were re-checked against the original studies earlier. 27 were right, 14 needed corrections (now made), and 1 was removed because its source had been withdrawn. A later pass matched 25 more entries to their cited source, with one reader each, so those 25 have not had a second check. For 13 entries a correction is proposed but not yet confirmed, because their source could not be reached, so their numbers are unchanged. The other 86 entries have not been checked yet. The full status of each entry is in `animaltalk/data/recheck_log.json`. Run `animals --key <name>` to see the source for any entry.
 
 **Why not every animal on Earth?** About 1.5 million animal species have been described, and hearing has been measured for only a few hundred. The catalog includes an animal only when a published range was found, and the research results were curated by hand: entries that described sounds an animal makes (not senses), or that contradicted themselves, were dropped. Some limits:
 - **Animals not in the catalog:** use the group estimate (for example `--species any_bird`). It takes the middle of the measured species in that group and says clearly that it's an estimate. There is no estimate for insects and spiders, because they vary too much.
@@ -319,7 +319,7 @@ The weights (sizes `xtiny`, `tiny`, `small`, `base`) download from Hugging Face 
 ## Next steps
 
 - Try conversation mode with a real headset and a real animal, starting with two words.
-- Re-check the remaining 124 catalog entries against their sources, and add more reptiles.
+- Re-check the 99 catalog entries not yet confirmed (13 proposed corrections and 86 unchecked; see `animaltalk/data/recheck_log.json`), and add more reptiles.
 - Add more phrases (6 to 8 boxes is possible with 8 channels, at lower accuracy).
 - Collect real labelled recordings for `learn`. The demo sounds are synthetic.
 - Ultrasonic output (192 kHz sound card) for bats, rodents, dolphins and moths.

@@ -1,0 +1,743 @@
+{
+  "pass_date": "2026-12-20",
+  "summary": {
+    "entries_in_pass": 124,
+    "matched_to_source_single_reader": 25,
+    "correction_proposed_not_confirmed": 13,
+    "not_checked": 86
+  },
+  "note": "Corrections are NOT applied: each proposed correction got an UNCERTAIN verdict because its source could not be re-fetched. Matched entries were checked by one reader and not second-checked.",
+  "matched": [
+    {
+      "key": "african_mouthbreeder",
+      "low_hz": 50,
+      "high_hz": 900,
+      "best_hz": null,
+      "source": "https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+    },
+    {
+      "key": "european_sea_bass",
+      "low_hz": 100,
+      "high_hz": 1600,
+      "best_hz": null,
+      "source": "https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+    },
+    {
+      "key": "bonefish",
+      "low_hz": 50,
+      "high_hz": 700,
+      "best_hz": null,
+      "source": "https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+    },
+    {
+      "key": "clown_knifefish",
+      "low_hz": 100,
+      "high_hz": 1000,
+      "best_hz": null,
+      "source": "https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+    },
+    {
+      "key": "elephant_nose_fish",
+      "low_hz": 100,
+      "high_hz": 2500,
+      "best_hz": null,
+      "source": "https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+    },
+    {
+      "key": "blue_gourami",
+      "low_hz": 300,
+      "high_hz": 4000,
+      "best_hz": null,
+      "source": "https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+    },
+    {
+      "key": "cow",
+      "low_hz": 23,
+      "high_hz": 35000,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    },
+    {
+      "key": "horse",
+      "low_hz": 55,
+      "high_hz": 33500,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    },
+    {
+      "key": "sheep",
+      "low_hz": 100,
+      "high_hz": 30000,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    },
+    {
+      "key": "rabbit",
+      "low_hz": 360,
+      "high_hz": 42000,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    },
+    {
+      "key": "rat",
+      "low_hz": 200,
+      "high_hz": 76000,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    },
+    {
+      "key": "mouse",
+      "low_hz": 1000,
+      "high_hz": 91000,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    },
+    {
+      "key": "gerbil",
+      "low_hz": 100,
+      "high_hz": 60000,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    },
+    {
+      "key": "hedgehog",
+      "low_hz": 250,
+      "high_hz": 45000,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    },
+    {
+      "key": "raccoon",
+      "low_hz": 100,
+      "high_hz": 40000,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    },
+    {
+      "key": "ferret",
+      "low_hz": 16,
+      "high_hz": 44000,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    },
+    {
+      "key": "opossum",
+      "low_hz": 500,
+      "high_hz": 64000,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    },
+    {
+      "key": "chinchilla",
+      "low_hz": 90,
+      "high_hz": 22800,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    },
+    {
+      "key": "elephant",
+      "low_hz": 16,
+      "high_hz": 12000,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    },
+    {
+      "key": "porpoise",
+      "low_hz": 75,
+      "high_hz": 150000,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    },
+    {
+      "key": "beluga",
+      "low_hz": 1000,
+      "high_hz": 123000,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    },
+    {
+      "key": "chicken",
+      "low_hz": 125,
+      "high_hz": 2000,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    },
+    {
+      "key": "cockatiel",
+      "low_hz": 250,
+      "high_hz": 8000,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    },
+    {
+      "key": "owl",
+      "low_hz": 200,
+      "high_hz": 12000,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    },
+    {
+      "key": "tuna",
+      "low_hz": 50,
+      "high_hz": 1100,
+      "best_hz": null,
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+    }
+  ],
+  "correction_pending": [
+    {
+      "key": "bluegill_sunfish",
+      "catalog": {
+        "low_hz": 300,
+        "high_hz": 600,
+        "best_hz": null
+      },
+      "proposed": {
+        "low_hz": 300,
+        "high_hz": 3000,
+        "best_hz": null
+      },
+      "source": "https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf",
+      "verdict": "UNCERTAIN",
+      "why": "Could not re-fetch the cited source. Both the Tethys PDF (tethys.pnnl.gov) and the WebFetch attempt failed with a DNS error (getaddrinfo ENOTFOUND), and Firecrawl returned an out-of-credits error. A web search for the Nedwell 2004 bluegill table returned only the PDF URL and general snippets, with no 300 to 3000 Hz values, no dB values and no Table 1 headers. So neither the proposed 300 Hz low, th"
+    },
+    {
+      "key": "dusky_damselfish",
+      "catalog": {
+        "low_hz": 100,
+        "high_hz": 800,
+        "best_hz": null
+      },
+      "proposed": {
+        "low_hz": 100,
+        "high_hz": 1200,
+        "best_hz": null
+      },
+      "source": "https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf",
+      "verdict": "UNCERTAIN",
+      "why": "Could not re-fetch the cited source. The host tethys.pnnl.gov is blocked in this session: a direct download was refused by the agent proxy (HTTP 403 on CONNECT), the Firecrawl scrape failed for lack of credits, and WebFetch failed with a DNS error (host outside the session's allowed network domains). The supplied quote (100 Hz at 117 dB, 1200 Hz at 134 dB, Myrberg & Spires 1980, n=4) could not be "
+    },
+    {
+      "key": "beaugregory_damselfish",
+      "catalog": {
+        "low_hz": 100,
+        "high_hz": 800,
+        "best_hz": null
+      },
+      "proposed": {
+        "low_hz": 100,
+        "high_hz": 1200,
+        "best_hz": null
+      },
+      "source": "https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf",
+      "verdict": "UNCERTAIN",
+      "why": "Could not re-fetch the cited Nedwell 2004 PDF: the Firecrawl credits are exhausted, and curl and the sandbox proxy both refused tethys.pnnl.gov with a 403 policy denial. A web search returned the report's title and contents but not the Myrberg and Spires Table 2 values, so the numbers in the quote cannot be checked. Going only on the quoted text: the 1200 Hz value and the 100 Hz value are read fro"
+    },
+    {
+      "key": "bicolour_damselfish",
+      "catalog": {
+        "low_hz": 100,
+        "high_hz": 800,
+        "best_hz": null
+      },
+      "proposed": {
+        "low_hz": 100,
+        "high_hz": 1000,
+        "best_hz": null
+      },
+      "source": "https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf",
+      "verdict": "UNCERTAIN",
+      "why": "Could not re-fetch the cited source (tethys.pnnl.gov does not resolve in this session; Firecrawl out of credits). Search snippets did not contain the Eupomacentrus partitus Frequency/Mean table row, so the quoted 100 to 1000 Hz range, the 100 Hz artifact flag and the Ha (1973) attribution are unverified here. The proposed 100 and 1000 Hz bounds therefore cannot be confirmed or refuted from this se"
+    },
+    {
+      "key": "cocoa_damselfish",
+      "catalog": {
+        "low_hz": 100,
+        "high_hz": 800,
+        "best_hz": null
+      },
+      "proposed": {
+        "low_hz": 100,
+        "high_hz": 1200,
+        "best_hz": null
+      },
+      "source": "https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf",
+      "verdict": "UNCERTAIN",
+      "why": "Could not re-fetch the cited source: tethys.pnnl.gov is blocked in this session (proxy 403, Firecrawl out of credits, WebFetch DNS failure). The quoted table row (100 to 1200 Hz, mean dB values ending at 38.2 at 1200 Hz) was not checked against report page F/DamselCocoa/01. The item's note says the 100 Hz value is flagged as probably artifactual and that no cutoff is stated, so the 1200 Hz high is"
+    },
+    {
+      "key": "honey_gregory_damselfish",
+      "catalog": {
+        "low_hz": 100,
+        "high_hz": 800,
+        "best_hz": null
+      },
+      "proposed": {
+        "low_hz": 100,
+        "high_hz": 1200,
+        "best_hz": null
+      },
+      "source": "https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf",
+      "verdict": "UNCERTAIN",
+      "why": "Same blocker: the cited Nedwell 2004 PDF could not be fetched (Firecrawl out of credits; proxy 403 on tethys.pnnl.gov), and search did not return the page's Table 2 values. From the quoted text alone, the 1200 Hz top of the tested range is the highest tested frequency, not a stated hearing cutoff, and the note says no cutoff is stated. The 100 Hz low is again flagged as probably artifactual. The c"
+    },
+    {
+      "key": "longfin_damselfish",
+      "catalog": {
+        "low_hz": 100,
+        "high_hz": 800,
+        "best_hz": null
+      },
+      "proposed": {
+        "low_hz": 100,
+        "high_hz": 1200,
+        "best_hz": null
+      },
+      "source": "https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf",
+      "verdict": "UNCERTAIN",
+      "why": "Could not re-fetch the cited source (tethys.pnnl.gov does not resolve in this session; Firecrawl out of credits). Search snippets did not contain the Eupomacentrus diencaeus table row, so the quoted 100 to 1200 Hz range, the 1200 Hz = 134.0 dB value, the n=2 note and the Myrberg & Spires (1980) attribution are unverified. The proposed 100 and 1200 Hz bounds cannot be confirmed or refuted here."
+    },
+    {
+      "key": "threespot_damselfish",
+      "catalog": {
+        "low_hz": 100,
+        "high_hz": 800,
+        "best_hz": null
+      },
+      "proposed": {
+        "low_hz": 100,
+        "high_hz": 1200,
+        "best_hz": null
+      },
+      "source": "https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf",
+      "verdict": "UNCERTAIN",
+      "why": "Could not re-fetch the cited source: tethys.pnnl.gov is blocked in this session (proxy 403, Firecrawl out of credits, WebFetch DNS failure). The quoted row (100 to 1200 Hz, ending at 37.8 at 1200 Hz) was not checked against report page F/Damsel3Spot/01. The item's note says the 100 Hz value is probably artifactual and that no cutoff is stated, so 1200 Hz is a tested limit, not a confirmed hearing "
+    },
+    {
+      "key": "italian_freshwater_goby",
+      "catalog": {
+        "low_hz": 70,
+        "high_hz": 400,
+        "best_hz": null
+      },
+      "proposed": {
+        "low_hz": 70,
+        "high_hz": 800,
+        "best_hz": null
+      },
+      "source": "https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf",
+      "verdict": "UNCERTAIN",
+      "why": "Could not re-fetch the cited Nedwell 2004 PDF (blocked as above). Going only on the quoted text: the table runs from 70 to 800 Hz, so 70 and 800 Hz are the tested endpoints. The note says no cutoff is stated, so these are tested endpoints, not a stated hearing range. The catalog 400 Hz ceiling is contradicted by the quoted values at 500 to 800 Hz, so that part of the correction holds on the quote."
+    },
+    {
+      "key": "arno_goby",
+      "catalog": {
+        "low_hz": 70,
+        "high_hz": 400,
+        "best_hz": null
+      },
+      "proposed": {
+        "low_hz": 70,
+        "high_hz": 800,
+        "best_hz": null
+      },
+      "source": "https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf",
+      "verdict": "UNCERTAIN",
+      "why": "Could not re-fetch the cited source (tethys.pnnl.gov does not resolve in this session; Firecrawl out of credits). Search snippets did not contain the Gobius nigricans table row (Lugli, Yan & Fine 2003 ABR), so the quoted 70 to 800 Hz range and the claim that the catalog 400 Hz ceiling is contradicted are unverified. The proposed 70 and 800 Hz bounds cannot be confirmed or refuted from this session"
+    },
+    {
+      "key": "black_goby",
+      "catalog": {
+        "low_hz": 100,
+        "high_hz": 400,
+        "best_hz": null
+      },
+      "proposed": {
+        "low_hz": 100,
+        "high_hz": 800,
+        "best_hz": null
+      },
+      "source": "https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf",
+      "verdict": "UNCERTAIN",
+      "why": "Could not re-fetch the cited source: tethys.pnnl.gov is blocked in this session (proxy 403, Firecrawl out of credits, WebFetch DNS failure). The quoted row (100 to 800 Hz, dB values 103 to 151) was not checked against report page F/Goby/03. The item's note says the data come from Dijkgraaf (1952) via Fay (1988), that the original was not seen, and that the method was a conditioned feeding response"
+    },
+    {
+      "key": "dog",
+      "catalog": {
+        "low_hz": 67,
+        "high_hz": 45000,
+        "best_hz": null
+      },
+      "proposed": {
+        "low_hz": 67,
+        "high_hz": 45000,
+        "best_hz": null
+      },
+      "source": "https://www.lsu.edu/vetmed/deafness/hearingrange.php",
+      "verdict": "UNCERTAIN",
+      "why": "The cited LSU page was not fetchable (Firecrawl out of credits; proxy 403 on www.lsu.edu). A web search returned a snippet of the LSU page listing dog at 67-45,000 Hz, which matches the proposed low_hz and high_hz, and the snippet says different studies used different methods. That supports the numbers only at the level of a search excerpt, not the full page. Two parts of the correction are not su"
+    },
+    {
+      "key": "eastern_screech_owl",
+      "catalog": {
+        "low_hz": 1500,
+        "high_hz": 6400,
+        "best_hz": null
+      },
+      "proposed": {
+        "low_hz": null,
+        "high_hz": 8000,
+        "best_hz": null
+      },
+      "source": "https://doi.org/10.1121/1.1928767",
+      "verdict": "UNCERTAIN",
+      "why": "Partly supported, not confirmed. Could not reach the primary source: doi.org and pubs.usgs.gov (and digitalcommons.unl.edu) did not resolve in this session, and Firecrawl was out of credits. A search snippet (a USGS summary of Brittan-Powell et al. 2005, JASA 118(1):314-321) reproduces the sentence that screech owls hear best between 1.5 and 6.4 kHz, with most acute sensitivity at 4 to 5.7 kHz. Th"
+    }
+  ],
+  "not_checked": [
+    {
+      "key": "croaking_gourami",
+      "why": "Could not check. Cited source https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf was not readable: Firecrawl scrape failed (credits exhausted), WebFetch failed (host "
+    },
+    {
+      "key": "dwarf_gourami",
+      "why": "Could not check. Same blocked source as croaking_gourami (tethys.pnnl.gov unreachable: proxy 403, DNS failure in WebFetch; Firecrawl out of credits; search returned only front matter). Catalog values "
+    },
+    {
+      "key": "kissing_gourami",
+      "why": "Could not check. Same blocked source as croaking_gourami (tethys.pnnl.gov unreachable; Firecrawl out of credits; search returned only front matter). Catalog values (not verified): low 80, high 4000, b"
+    },
+    {
+      "key": "pygmy_gourami",
+      "why": "Could not check. Same blocked source as croaking_gourami (tethys.pnnl.gov unreachable; Firecrawl out of credits; search returned only front matter). Catalog values (not verified): low 100, high 5000, "
+    },
+    {
+      "key": "blue_striped_grunt",
+      "why": "Could not check. Same blocked source as croaking_gourami (tethys.pnnl.gov unreachable; Firecrawl out of credits; search returned only front matter). Catalog values (not verified): low 50, high 800, be"
+    },
+    {
+      "key": "ling",
+      "why": "Could not check. Same blocked source as croaking_gourami (tethys.pnnl.gov unreachable; Firecrawl out of credits; search returned only front matter). Catalog values (not verified): low 40, high 550, be"
+    },
+    {
+      "key": "mexican_blind_cave_fish",
+      "why": "Could not check. Same blocked source as croaking_gourami (tethys.pnnl.gov unreachable; Firecrawl out of credits; search returned only front matter). Catalog values (not verified): low 50, high 500, be"
+    },
+    {
+      "key": "mexican_tetra",
+      "why": "Could not check. Same blocked source as croaking_gourami (tethys.pnnl.gov unreachable; Firecrawl out of credits; search returned only front matter). Catalog values (not verified): low 50, high 500, be"
+    },
+    {
+      "key": "mormyrid_electric_fish",
+      "why": "Could not check. Same blocked source as croaking_gourami (tethys.pnnl.gov unreachable; Firecrawl out of credits; search returned only front matter). Catalog values (not verified): low 100, high 1500, "
+    },
+    {
+      "key": "oscar",
+      "why": "Could not check. Same blocked source as croaking_gourami (tethys.pnnl.gov unreachable; Firecrawl out of credits; search returned only front matter). Catalog values (not verified): low 100, high 1500, "
+    },
+    {
+      "key": "paradise_fish",
+      "why": "Could not check. Same blocked source as croaking_gourami (tethys.pnnl.gov unreachable; Firecrawl out of credits; search returned only front matter). Catalog values (not verified): low 100, high 1000, "
+    },
+    {
+      "key": "pike_perch",
+      "why": "Could not check. Same blocked source as croaking_gourami (tethys.pnnl.gov unreachable; Firecrawl out of credits; search returned only front matter). Catalog values (not verified): low 50, high 800, be"
+    },
+    {
+      "key": "pinfish",
+      "why": "Could not check. Same blocked source as croaking_gourami (tethys.pnnl.gov unreachable; Firecrawl out of credits; search returned only front matter). Catalog values (not verified): low 100, high 1000, "
+    },
+    {
+      "key": "pollack",
+      "why": "Could not check. Same blocked source as croaking_gourami (tethys.pnnl.gov unreachable; Firecrawl out of credits; search returned only front matter). Catalog values (not verified): low 40, high 400, be"
+    },
+    {
+      "key": "red_hind_grouper",
+      "why": "Could not check. Same blocked source as croaking_gourami (tethys.pnnl.gov unreachable; Firecrawl out of credits; search returned only front matter). Catalog values (not verified): low 100, high 1000, "
+    },
+    {
+      "key": "ruffe",
+      "why": "Could not check. Same blocked source as croaking_gourami (tethys.pnnl.gov unreachable; Firecrawl out of credits; search returned only front matter). Catalog values (not verified): low 50, high 500, be"
+    },
+    {
+      "key": "japanese_sardine",
+      "why": "Could not check. Same blocked source as croaking_gourami (tethys.pnnl.gov unreachable; Firecrawl out of credits; search returned only front matter). Catalog values (not verified): low 256, high 2048, "
+    },
+    {
+      "key": "goldfish",
+      "why": "Low and high match the LSU table row. No threshold stated. Not verified: the catalog best_hz of 500 Hz comes from Wysocki & Ladich 2005 (PMC2504637). That host did not resolve (getaddrinfo ENOTFOUND f"
+    },
+    {
+      "key": "catfish",
+      "why": "Low and high match the LSU table row. No threshold stated. Not verified: the catalog best_hz of 500 Hz comes from Wysocki & Ladich 2005 (PMC2504637), which could not be reached (pmc.ncbi.nlm.nih.gov d"
+    },
+    {
+      "key": "budgerigar",
+      "why": "Cited Beason table not reached. Firecrawl scrape failed (account out of credits). curl to yamhillcounty.gov returned 403 from the agent proxy (session network policy). A search-result mirror on eschol"
+    },
+    {
+      "key": "canary",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 250, high 10000, best 2800) left unverif"
+    },
+    {
+      "key": "pigeon",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 50, high 11500, best 1800-2400) left unv"
+    },
+    {
+      "key": "penguin",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 100, high 15000, best 600-4000) left unv"
+    },
+    {
+      "key": "mallard",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 300, high 8000, best 2000-3000) left unv"
+    },
+    {
+      "key": "canvasback",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 190, high 5200, best none) left unverifi"
+    },
+    {
+      "key": "kestrel",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 300, high 10000, best 2000) left unverif"
+    },
+    {
+      "key": "pheasant",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 250, high 10500, best none) left unverif"
+    },
+    {
+      "key": "gull",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 100, high 3000, best 500-800) left unver"
+    },
+    {
+      "key": "eagle_owl",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 60, high 8000, best 1000) left unverifie"
+    },
+    {
+      "key": "great_horned_owl",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 60, high 7000, best none) left unverifie"
+    },
+    {
+      "key": "long_eared_owl",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 100, high 18000, best 6000) left unverif"
+    },
+    {
+      "key": "tawny_owl",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 100, high 21000, best 3000-6000) left un"
+    },
+    {
+      "key": "horned_lark",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 350, high 7600, best none) left unverifi"
+    },
+    {
+      "key": "crow",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 300, high 8000, best 1000-2000) left unv"
+    },
+    {
+      "key": "magpie",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 100, high 21000, best 800-1600) left unv"
+    },
+    {
+      "key": "starling",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 700, high 8700, best 2000) left unverifi"
+    },
+    {
+      "key": "house_sparrow",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 675, high 11500, best none) left unverif"
+    },
+    {
+      "key": "chaffinch",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 200, high 29000, best 3200) left unverif"
+    },
+    {
+      "key": "bullfinch",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 200, high 21000, best 3200) left unverif"
+    },
+    {
+      "key": "snow_bunting",
+      "why": "Cited Beason table not reached. Firecrawl out of credits; yamhillcounty.gov blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 400, high 7200, best none) left unverifi"
+    },
+    {
+      "key": "black_headed_gull",
+      "why": "Cited Beason copy not reached. Firecrawl out of credits; digitalcommons.unl.edu blocked by agent proxy (403); escholarship.org did not resolve. Catalog values (low 100, high 10000, best 3000) left unv"
+    },
+    {
+      "key": "cat",
+      "why": "Cited source Wikipedia 'Hearing range' (https://en.wikipedia.org/wiki/Hearing_range) could not be read. Firecrawl scrape failed (account out of credits), curl got a 403 CONNECT from the egress proxy f"
+    },
+    {
+      "key": "bat",
+      "why": "Cited source Wikipedia 'Hearing range' (https://en.wikipedia.org/wiki/Hearing_range) could not be read (Firecrawl out of credits; proxy 403 on en.wikipedia.org; WebFetch ENOTFOUND). Catalog values not"
+    },
+    {
+      "key": "bushbaby",
+      "why": "Cited source Wikipedia 'Hearing range' (https://en.wikipedia.org/wiki/Hearing_range) could not be read (Firecrawl out of credits; proxy 403 on en.wikipedia.org; WebFetch ENOTFOUND). Catalog values not"
+    },
+    {
+      "key": "ring_tailed_lemur",
+      "why": "Cited source Wikipedia 'Hearing range' (https://en.wikipedia.org/wiki/Hearing_range) could not be read (Firecrawl out of credits; proxy 403 on en.wikipedia.org; WebFetch ENOTFOUND). Catalog values not"
+    },
+    {
+      "key": "baleen_whale",
+      "why": "Cited source Wikipedia 'Hearing range' (https://en.wikipedia.org/wiki/Hearing_range) could not be read (Firecrawl out of credits; proxy 403 on en.wikipedia.org; WebFetch ENOTFOUND). Catalog values not"
+    },
+    {
+      "key": "toothed_whale",
+      "why": "Cited source Wikipedia 'Hearing range' (https://en.wikipedia.org/wiki/Hearing_range) could not be read (Firecrawl out of credits; proxy 403 on en.wikipedia.org; WebFetch ENOTFOUND). Catalog values not"
+    },
+    {
+      "key": "bottlenose_dolphin",
+      "why": "Cited source Wikipedia 'Hearing range' (https://en.wikipedia.org/wiki/Hearing_range) could not be read (Firecrawl out of credits; proxy 403 on en.wikipedia.org; WebFetch ENOTFOUND). Catalog values not"
+    },
+    {
+      "key": "seal",
+      "why": "Cited source Wikipedia 'Hearing range' (https://en.wikipedia.org/wiki/Hearing_range) could not be read (Firecrawl out of credits; proxy 403 on en.wikipedia.org; WebFetch ENOTFOUND). Catalog values not"
+    },
+    {
+      "key": "sea_lion",
+      "why": "Cited source Wikipedia 'Hearing range' (https://en.wikipedia.org/wiki/Hearing_range) could not be read (Firecrawl out of credits; proxy 403 on en.wikipedia.org; WebFetch ENOTFOUND). Catalog values not"
+    },
+    {
+      "key": "brown_lemur",
+      "why": "Cited source Heffner (2004) 'Primate hearing from a mammalian perspective' (https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.a.20117, DOI 10.1002/ar.a.20117) could not be read. Firecrawl out"
+    },
+    {
+      "key": "slow_loris",
+      "why": "Cited source Heffner (2004) (https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.a.20117) could not be read (Firecrawl out of credits; proxy 403; WebFetch ENOTFOUND; utoledo.edu copy also unres"
+    },
+    {
+      "key": "potto",
+      "why": "Cited source Heffner (2004) (https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.a.20117) could not be read (Firecrawl out of credits; proxy 403; WebFetch ENOTFOUND; utoledo.edu copy also unres"
+    },
+    {
+      "key": "squirrel_monkey",
+      "why": "Cited source Heffner (2004) (https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.a.20117) could not be read (Firecrawl out of credits; proxy 403; WebFetch ENOTFOUND; utoledo.edu copy also unres"
+    },
+    {
+      "key": "patas_monkey",
+      "why": "Cited source Heffner (2004) (https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.a.20117) could not be read (Firecrawl out of credits; proxy 403; WebFetch ENOTFOUND; utoledo.edu copy also unres"
+    },
+    {
+      "key": "vervet_monkey",
+      "why": "Cited source Heffner (2004) (https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.a.20117) could not be read (Firecrawl out of credits; proxy 403; WebFetch ENOTFOUND; utoledo.edu copy also unres"
+    },
+    {
+      "key": "blue_monkey",
+      "why": "Cited source Heffner (2004) (https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.a.20117) could not be read (Firecrawl out of credits; proxy 403; WebFetch ENOTFOUND; utoledo.edu copy also unres"
+    },
+    {
+      "key": "de_brazza_monkey",
+      "why": "Cited source Heffner (2004) (https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.a.20117) could not be read (Firecrawl out of credits; proxy 403; WebFetch ENOTFOUND; utoledo.edu copy also unres"
+    },
+    {
+      "key": "yellow_baboon",
+      "why": "Cited source Heffner (2004) (https://anatomypubs.onlinelibrary.wiley.com/doi/10.1002/ar.a.20117) could not be read (Firecrawl out of credits; proxy 403; WebFetch ENOTFOUND; utoledo.edu copy also unres"
+    },
+    {
+      "key": "japanese_macaque",
+      "why": "The cited source (Heffner & Heffner 2007 review, JAALAS) could not be read. academia.edu does not resolve in this session, and Firecrawl credits are out. The research index has only the review's abstr"
+    },
+    {
+      "key": "red_eared_turtle",
+      "why": "The cited source (Heffner & Heffner 2007 review) could not be read: academia.edu does not resolve, and Firecrawl credits are out. The research index has only the review's abstract, with no turtle numb"
+    },
+    {
+      "key": "bullfrog",
+      "why": "The cited source (Heffner & Heffner 2007 review) could not be read, for the same reasons. A different study, Megela-Simmons, Moss and Daniel 1985 (JASA, DOI 10.1121/1.392892), reports behavioral heari"
+    },
+    {
+      "key": "bengalese_finch",
+      "why": "Lohr et al. 2022 (PMC9794177) is not licensed for full text in the research index, and its abstract is cut off before any numbers: 'Results showed that audiograms were similar across species and simil"
+    },
+    {
+      "key": "double_barred_finch",
+      "why": "Same source and same block as the Bengalese finch: Lohr et al. 2022 is not licensed for full text, and the abstract has no numbers. Network proxy refuses pmc.ncbi.nlm.nih.gov. Catalog 500 to 9000 Hz, "
+    },
+    {
+      "key": "gold_breasted_waxbill",
+      "why": "Same source and same block as the Bengalese finch: Lohr et al. 2022 is not licensed for full text, and the abstract has no numbers. Network proxy refuses pmc.ncbi.nlm.nih.gov. Catalog 750 to 8000 Hz, "
+    },
+    {
+      "key": "long_tailed_finch",
+      "why": "Same source and same block as the Bengalese finch: Lohr et al. 2022 is not licensed for full text, and the abstract has no numbers. Network proxy refuses pmc.ncbi.nlm.nih.gov. Catalog 750 to 7000 Hz, "
+    },
+    {
+      "key": "cod",
+      "why": "The cited GEO ExPro article (geoexpro.com) could not be read: the network proxy refuses the host and it does not resolve, and Firecrawl credits are out. It is a magazine article, not in the research i"
+    },
+    {
+      "key": "herring",
+      "why": "The cited GEO ExPro article (geoexpro.com) could not be read, for the same reasons as cod. Catalog 50 to 8000 Hz and best 600 to 2000 Hz were not checked."
+    },
+    {
+      "key": "honeybee",
+      "why": "Read through the research index (pmcid PMC1794319, Tsujiuchi et al. 2007, PLoS ONE). The 350 Hz highest-sensitivity statement matches the catalog best value [350, 350], so best_hz is consistent. The 1"
+    },
+    {
+      "key": "straw_colored_fruit_bat",
+      "why": "Heffner et al. 2006 (PubMed 16982165) is not licensed for full text in the research index. Its abstract is cut off before the numbers: 'we determined the audiograms of two species of non-echolocating "
+    },
+    {
+      "key": "short_nosed_fruit_bat",
+      "why": "Same paper and same block as the straw-colored fruit bat: Heffner et al. 2006 is not licensed, and the abstract is cut off before the numbers. Catalog 2630 to 70000 Hz was not checked."
+    },
+    {
+      "key": "african_wood_owl",
+      "why": "Dooling 2002 (NREL report NREL/TP-500-30844) could not be read. docs.nlr.gov does not resolve here, the network proxy refuses it, and a research-index search found no copy. Firecrawl credits are out. "
+    },
+    {
+      "key": "brown_fish_owl",
+      "why": "Dooling 2002 could not be read, for the same reasons as the African wood owl. Catalog 250 to 8000 Hz, best 1000 Hz was not checked."
+    },
+    {
+      "key": "sea_turtle",
+      "why": "Cited ResearchGate page refused by the session proxy (403) and does not resolve in WebFetch. Search snippets (copies on other hosts, not read in full) point to a possible correction, unverified: Pinia"
+    },
+    {
+      "key": "lebinthus_cricket",
+      "why": "Cited PMC page refused by the session proxy (403). A search copy of Schneider et al. 2017 (Sci Rep) was found but gave no kHz range or best frequency, only that tympanum vibration was strongest toward"
+    },
+    {
+      "key": "gorgona_bush_cricket",
+      "why": "Cited PMC page refused by the session proxy (403). Search snippets (not the cited page): male calls are a near-pure tone centred at 23 kHz, and a later JASA study found high tympanal transmission near"
+    },
+    {
+      "key": "greater_wax_moth",
+      "why": "Cited Strathprints page refused by the session proxy (403). Search snippet from a copy of Moir et al. 2013 (Biol Lett) says the ear hears up to about 300 kHz and is most sensitive near 80 kHz, the cou"
+    },
+    {
+      "key": "large_yellow_underwing_moth",
+      "why": "Cited PubMed page refused by the session proxy (403). Searches for copies found no audiogram numbers for Noctua pronuba. Catalog 36000-94000 Hz is not verified."
+    },
+    {
+      "key": "grasshopper_mouse",
+      "why": "Cited psycnet page does not resolve in WebFetch. A search snippet from the 1985 Heffner & Heffner paper gave the wood rat result (0.94-56 kHz at 60 dB SPL) but not the grasshopper mouse figure. A lab "
+    },
+    {
+      "key": "white_tailed_prairie_dog",
+      "why": "Cited Springer chapter refused by the session proxy (403) and does not resolve in WebFetch. A search snippet from a University of Toledo lab audiogram page (not the cited chapter; the lab asks readers"
+    },
+    {
+      "key": "greater_spear_nosed_bat",
+      "why": "Cited PubMed page refused by the session proxy (403). Search snippet from a lab copy of Koay et al. 2002 (not the cited page): at 60 dB the range is 1.8 to 105, with the unit cut off (likely kHz). Tha"
+    },
+    {
+      "key": "jamaican_fruit_bat",
+      "why": "Cited PubMed page refused by the session proxy (403). Search snippet from a lab copy of Heffner et al. 2003 (not the cited page): 'At 60 dB SPL the hearing range of A. jamaicensis extends from 2.8 to "
+    },
+    {
+      "key": "short_tailed_fruit_bat",
+      "why": "Cited ScienceDirect page does not resolve in WebFetch. A search snippet from a copy of Koay et al. 2003 contains a fragment about 'a region of sensitivity at 71 kHz'. The sentence was cut off and not "
+    },
+    {
+      "key": "red_bat",
+      "why": "Cited PubMed page refused by the session proxy (403). Search copies of Obrist & Wenstrup 1998 (J Exp Biol) describe the audiogram but the snippets did not give the most sensitive frequency. The roughl"
+    },
+    {
+      "key": "little_brown_bat",
+      "why": "Cited PMC page refused by the session proxy (403). The catalog cites a comparison table that itself cites Dalland 1965, a single-animal audiogram, so this may be a secondary source. A search only turn"
+    },
+    {
+      "key": "kea_parrot",
+      "why": "Cited JASA page does not resolve in WebFetch. A search copy of Schwing et al. 2016 (Canterbury repository, not the cited page) says hearing is most acute at about 1-5 kHz, with a sensitivity increase "
+    }
+  ]
+}
