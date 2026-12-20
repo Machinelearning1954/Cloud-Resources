@@ -256,6 +256,31 @@ Keep your key out of code and chat. The real-hardware path uses the same circuit
 
 **What to expect from quantum:** today's quantum computers do not beat ordinary ones on small problems like this. On the built-in demo sounds the classical version scores 100% and the simulated quantum version 92%. It's included as a working experiment you can measure, not as a speed-up.
 
+## Meta's Universal Brain Model (optional: reads human brains only)
+
+Meta's FAIR lab released a large "foundation model" for brain recordings. It was trained on about 113,000 hours of human recordings (EEG, MEG, intracranial EEG, fMRI and fNIRS) and is described in its paper and repository (`facebookresearch/universal-brain`). In Meta's benchmark (NeuralBench, 74 tasks) it ranks first on every kind of recording.
+
+**Read this before you use it:**
+- **It cannot read an animal.** It was trained only on human brains.
+- **It is not used by the default decoder.** The decoder in this project (SSVEP with CCA) needs only the 20 windows that calibration records. A model like this would need many labelled recordings to learn from, which calibration does not give it.
+- **The percentages in the social-media posts about it are not accuracy.** Meta's chart shows each model's score as a share of the best model's score on each task. It does not show how often the model is right.
+- **It is too slow for live conversation as it stands.** It reads 8-second windows, and its filter needs about 33 seconds of recording around each window.
+- **Licence:** the code is MIT, but the weights are CC BY-NC 4.0, which allows non-commercial use only.
+
+**Setup** (needs Python 3.12 or newer and several GB, because it includes PyTorch):
+
+```bash
+pip install "universal-brain==0.1.1"
+python -m animaltalk brainmodel          # check it: is it installed, and what is downloaded?
+python -m animaltalk brainmodel selftest # run it with random weights: confirms the software works, no download
+```
+
+The weights (sizes `xtiny`, `tiny`, `small`, `base`) download from Hugging Face the first time they are used.
+
+**What this project adds:** `animaltalk/brain_model.py` turns the Cyton's 8 channels into the model's inputs: the same cleaning steps, the same 200 Hz rate, and electrode positions for the recommended layout. On a synthetic recording it matches Meta's own processor (correlation 1.0; the largest difference is float16 rounding). The test suite checks this whenever the package is installed.
+
+**What has not been done:** the weights could not be downloaded in the environment this was built in, so the real model has not been run on any real brain recording. Nothing here measures whether it decodes your box choices better than the CCA decoder. Testing that properly would need the weights, several minutes of labelled SSVEP recordings from your headset, and a comparison on windows held back from training.
+
 ## Animal welfare
 
 - Keep sessions short, and stop if the animal walks away, hides or seems stressed. "No answer" is an answer.
@@ -286,6 +311,7 @@ Keep your key out of code and chat. The real-hardware path uses the same circuit
 | `animaltalk/signal.py` | Cleans the EEG (removes mains hum, keeps 5 to 40 Hz) |
 | `animaltalk/ssvep.py` | Works out which box you're looking at (CCA) |
 | `animaltalk/species.py` | English phrases, the cue for each species, and the English descriptions |
+| `animaltalk/brain_model.py` | Optional: prepares the headset's data for Meta's Universal Brain Model (human brains only) |
 | `animaltalk/output.py` | Turns a cue into a sound/vibration `.wav` |
 | `animaltalk/listen.py` | Turns animal recordings into an English description |
 | `stimulus/index.html` | The flickering phrase boxes |

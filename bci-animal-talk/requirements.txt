@@ -3,6 +3,8 @@ numpy>=1.24
 scipy>=1.10
 pytest>=7
 # Optional extras:
+# universal-brain==0.1.1  Meta's Universal Brain Model (reads human brains only; code MIT, weights CC BY-NC 4.0,
+#                         Python 3.12+, several GB because it includes PyTorch). See `python -m animaltalk brainmodel`
 # sounddevice           live playback and recording
 # jax                   GPU / TPU acceleration for bulk decoding (pip install "jax[cuda12]" on NVIDIA GPUs)
 # qiskit                quantum kernel on the free local simulator

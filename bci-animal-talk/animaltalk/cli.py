@@ -213,6 +213,18 @@ def cmd_learn(args) -> None:
     print(f"Saved the {best} model to {args.out}. Use it with: listen --model {args.out}  or  talk --model {args.out}")
 
 
+def cmd_brainmodel(args) -> None:
+    from . import brain_model
+
+    try:
+        if args.action == "selftest":
+            print(brain_model.selftest_report())
+        else:
+            print(brain_model.check_report())
+    except brain_model.BrainModelError as e:
+        raise SystemExit(str(e))
+
+
 def cmd_compute(args) -> None:
     backends = compute.available_backends()
     print("Compute available on this machine:")
@@ -473,6 +485,12 @@ def main(argv=None) -> None:
                     help="'ibm' trains on a real IBM quantum computer (free Open Plan account needed)")
     le.add_argument("--out", default="behavior_model.json")
     le.set_defaults(func=cmd_learn)
+
+    bm = sub.add_parser("brainmodel", help="optional: check or test Meta's Universal Brain Model")
+    bm.add_argument("action", nargs="?", choices=["check", "selftest"], default="check",
+                    help="check = is it installed and usable here (default); selftest = run it with random "
+                         "weights to confirm the software works (no download)")
+    bm.set_defaults(func=cmd_brainmodel)
 
     co = sub.add_parser("compute", help="show CPU / GPU / TPU / quantum options and a speed test")
     co.add_argument("--windows", type=int, default=512)
