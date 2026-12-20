@@ -7,6 +7,7 @@
   python -m animaltalk listen    --species snapping_turtle --wav tank.wav
   python -m animaltalk cues      --species ant_colony --out cues/
   python -m animaltalk report    --species snapping_turtle session/session.jsonl
+  python -m animaltalk animals   --group bird
 """
 
 import argparse
@@ -21,7 +22,7 @@ from .acquisition import CytonStream, SimulatedStream
 from .config import SSVEP_FREQS, DecoderConfig
 from .listen import activity_level, describe
 from .output import AUDIO_RATE, render_cue, write_wav
-from .species import SPECIES
+from .species import SPECIES, search
 from .ssvep import SSVEPDecoder
 
 DEFAULT_CALIBRATION = "calibration.json"
@@ -80,6 +81,8 @@ def cmd_talk(args) -> None:
 
     print(f"\nTalking to: {species.name}")
     print(f"Output device: {species.medium}")
+    if species.caveat:
+        print(f"Note: {species.caveat}")
     print("Look at the flickering box with the phrase you want to say:")
     for f, p in zip(cfg.freqs, species.phrases):
         print(f"  {f:>5.2f} Hz  ->  \"{p.english}\"")
@@ -150,6 +153,30 @@ def cmd_report(args) -> None:
     print(training.report(rows, SPECIES[args.species].name))
 
 
+def cmd_animals(args) -> None:
+    found = search(args.search, args.group)
+    if args.key:
+        s = SPECIES[args.key]
+        print(s.name)
+        print(f"  Group: {s.group}   Output device: {s.medium}")
+        print(f"  Listens between {s.sense_band_hz[0]:g} and {s.sense_band_hz[1]:g} Hz")
+        for p in s.phrases:
+            print(f"  \"{p.english}\" -> " + (f"{p.cue.tone_hz:g} Hz, {p.cue.pulses} pulse(s)" if p.cue else "nothing"))
+        if s.caveat:
+            print(f"  Note: {s.caveat}")
+        for src in s.sources:
+            print(f"  Source: {src}")
+        return
+    groups = {}
+    for s in found:
+        groups.setdefault(s.group or "other", []).append(s)
+    for g in sorted(groups):
+        print(f"{g.title()}:")
+        for s in sorted(groups[g], key=lambda x: x.name):
+            print(f"  {s.key:<20} {s.name}")
+    print(f"\n{len(found)} animal(s). Use `animals --key <key>` for details and sources.")
+
+
 def add_board_args(p) -> None:
     p.add_argument("--board", choices=["cyton", "sim"], default="sim")
     p.add_argument("--port", default="/dev/ttyUSB0", help="Cyton USB dongle serial port (Windows: COM3 etc.)")
@@ -202,6 +229,12 @@ def main(argv=None) -> None:
     r.add_argument("--species", choices=SPECIES, default="snapping_turtle")
     r.add_argument("logs", nargs="+", help="session.jsonl file(s)")
     r.set_defaults(func=cmd_report)
+
+    an = sub.add_parser("animals", help="list every animal you can talk to, with sources")
+    an.add_argument("--search", default="", help="filter by name, e.g. owl")
+    an.add_argument("--group", default="", help="filter by group: mammal, bird, fish, reptile, insect...")
+    an.add_argument("--key", choices=SPECIES, default=None, help="show details for one animal")
+    an.set_defaults(func=cmd_animals)
 
     args = ap.parse_args(argv)
     args.func(args)

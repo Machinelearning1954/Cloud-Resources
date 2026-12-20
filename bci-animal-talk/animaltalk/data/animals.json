@@ -1,0 +1,778 @@
+{
+ "note": "Measured hearing / vibration ranges gathered with Firecrawl web research. Each entry lists its source. Ranges are usually 60 dB SPL limits.",
+ "animals": [
+  {
+   "key": "dog",
+   "name": "Dog",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 67,
+   "high_hz": 45000,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "cat",
+   "name": "Cat",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 55,
+   "high_hz": 79000,
+   "best_hz": [
+    500,
+    32000
+   ],
+   "sources": [
+    "Wikipedia, Hearing range: https://en.wikipedia.org/wiki/Hearing_range"
+   ]
+  },
+  {
+   "key": "cow",
+   "name": "Cow",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 23,
+   "high_hz": 35000,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "horse",
+   "name": "Horse",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 55,
+   "high_hz": 33500,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "sheep",
+   "name": "Sheep",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 100,
+   "high_hz": 30000,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "rabbit",
+   "name": "Rabbit",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 360,
+   "high_hz": 42000,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "rat",
+   "name": "Rat",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 200,
+   "high_hz": 76000,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "mouse",
+   "name": "House mouse",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 1000,
+   "high_hz": 91000,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "gerbil",
+   "name": "Gerbil",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 100,
+   "high_hz": 60000,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "hedgehog",
+   "name": "Hedgehog",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 250,
+   "high_hz": 45000,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "raccoon",
+   "name": "Raccoon",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 100,
+   "high_hz": 40000,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "ferret",
+   "name": "Ferret",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 16,
+   "high_hz": 44000,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "opossum",
+   "name": "Opossum",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 500,
+   "high_hz": 64000,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "chinchilla",
+   "name": "Chinchilla",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 90,
+   "high_hz": 22800,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "bat",
+   "name": "Bat",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 2000,
+   "high_hz": 110000,
+   "best_hz": [
+    15000,
+    90000
+   ],
+   "sources": [
+    "Wikipedia, Hearing range: https://en.wikipedia.org/wiki/Hearing_range"
+   ]
+  },
+  {
+   "key": "elephant",
+   "name": "Elephant",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 16,
+   "high_hz": 12000,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "japanese_macaque",
+   "name": "Japanese macaque",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 28,
+   "high_hz": 34500,
+   "best_hz": null,
+   "sources": [
+    "Heffner & Heffner (2007) Hearing ranges of laboratory animals, JAALAS 46(1): https://www.academia.edu/36358094/Hearing_Ranges_of_Laboratory_Animals"
+   ]
+  },
+  {
+   "key": "bushbaby",
+   "name": "Senegal bushbaby",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 92,
+   "high_hz": 65000,
+   "best_hz": null,
+   "sources": [
+    "Wikipedia, Hearing range: https://en.wikipedia.org/wiki/Hearing_range"
+   ]
+  },
+  {
+   "key": "ring_tailed_lemur",
+   "name": "Ring-tailed lemur",
+   "group": "mammal",
+   "medium": "air",
+   "low_hz": 67,
+   "high_hz": 58000,
+   "best_hz": null,
+   "sources": [
+    "Wikipedia, Hearing range: https://en.wikipedia.org/wiki/Hearing_range"
+   ]
+  },
+  {
+   "key": "baleen_whale",
+   "name": "Baleen whale (e.g. blue whale)",
+   "group": "marine mammal",
+   "medium": "water",
+   "low_hz": 7,
+   "high_hz": 35000,
+   "best_hz": null,
+   "sources": [
+    "Wikipedia, Hearing range: https://en.wikipedia.org/wiki/Hearing_range"
+   ]
+  },
+  {
+   "key": "toothed_whale",
+   "name": "Toothed whale or dolphin (e.g. sperm whale)",
+   "group": "marine mammal",
+   "medium": "water",
+   "low_hz": 150,
+   "high_hz": 160000,
+   "best_hz": null,
+   "sources": [
+    "Wikipedia, Hearing range: https://en.wikipedia.org/wiki/Hearing_range"
+   ]
+  },
+  {
+   "key": "bottlenose_dolphin",
+   "name": "Bottlenose dolphin",
+   "group": "marine mammal",
+   "medium": "water",
+   "low_hz": 75,
+   "high_hz": 150000,
+   "best_hz": null,
+   "sources": [
+    "Wikipedia, Hearing range: https://en.wikipedia.org/wiki/Hearing_range"
+   ]
+  },
+  {
+   "key": "porpoise",
+   "name": "Porpoise",
+   "group": "marine mammal",
+   "medium": "water",
+   "low_hz": 75,
+   "high_hz": 150000,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "beluga",
+   "name": "Beluga whale",
+   "group": "marine mammal",
+   "medium": "water",
+   "low_hz": 1000,
+   "high_hz": 123000,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "seal",
+   "name": "Seal",
+   "group": "marine mammal",
+   "medium": "water",
+   "low_hz": 50,
+   "high_hz": 86000,
+   "best_hz": null,
+   "sources": [
+    "Wikipedia, Hearing range: https://en.wikipedia.org/wiki/Hearing_range"
+   ]
+  },
+  {
+   "key": "sea_lion",
+   "name": "Sea lion or fur seal",
+   "group": "marine mammal",
+   "medium": "water",
+   "low_hz": 60,
+   "high_hz": 39000,
+   "best_hz": null,
+   "sources": [
+    "Wikipedia, Hearing range: https://en.wikipedia.org/wiki/Hearing_range"
+   ]
+  },
+  {
+   "key": "chicken",
+   "name": "Chicken",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 125,
+   "high_hz": 2000,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "cockatiel",
+   "name": "Cockatiel",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 250,
+   "high_hz": 8000,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "owl",
+   "name": "Owl (general)",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 200,
+   "high_hz": 12000,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "budgerigar",
+   "name": "Budgerigar (parakeet)",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 40,
+   "high_hz": 14000,
+   "best_hz": [
+    2000,
+    2000
+   ],
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "canary",
+   "name": "Canary",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 250,
+   "high_hz": 10000,
+   "best_hz": [
+    2800,
+    2800
+   ],
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "pigeon",
+   "name": "Pigeon (rock dove)",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 50,
+   "high_hz": 11500,
+   "best_hz": [
+    1800,
+    2400
+   ],
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "penguin",
+   "name": "Black-footed penguin",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 100,
+   "high_hz": 15000,
+   "best_hz": [
+    600,
+    4000
+   ],
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "mallard",
+   "name": "Mallard duck",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 300,
+   "high_hz": 8000,
+   "best_hz": [
+    2000,
+    3000
+   ],
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "canvasback",
+   "name": "Canvasback duck",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 190,
+   "high_hz": 5200,
+   "best_hz": null,
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "kestrel",
+   "name": "American kestrel",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 300,
+   "high_hz": 10000,
+   "best_hz": [
+    2000,
+    2000
+   ],
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "pheasant",
+   "name": "Ring-necked pheasant",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 250,
+   "high_hz": 10500,
+   "best_hz": null,
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "gull",
+   "name": "Ring-billed gull",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 100,
+   "high_hz": 3000,
+   "best_hz": [
+    500,
+    800
+   ],
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "eagle_owl",
+   "name": "Eagle owl",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 60,
+   "high_hz": 8000,
+   "best_hz": [
+    1000,
+    1000
+   ],
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "great_horned_owl",
+   "name": "Great horned owl",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 60,
+   "high_hz": 7000,
+   "best_hz": null,
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "long_eared_owl",
+   "name": "Long-eared owl",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 100,
+   "high_hz": 18000,
+   "best_hz": [
+    6000,
+    6000
+   ],
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "tawny_owl",
+   "name": "Tawny owl",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 100,
+   "high_hz": 21000,
+   "best_hz": [
+    3000,
+    6000
+   ],
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "horned_lark",
+   "name": "Horned lark",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 350,
+   "high_hz": 7600,
+   "best_hz": null,
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "crow",
+   "name": "American crow",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 300,
+   "high_hz": 8000,
+   "best_hz": [
+    1000,
+    2000
+   ],
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "magpie",
+   "name": "Black-billed magpie",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 100,
+   "high_hz": 21000,
+   "best_hz": [
+    800,
+    1600
+   ],
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "starling",
+   "name": "European starling",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 700,
+   "high_hz": 8700,
+   "best_hz": [
+    2000,
+    2000
+   ],
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "house_sparrow",
+   "name": "House sparrow",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 675,
+   "high_hz": 11500,
+   "best_hz": null,
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "chaffinch",
+   "name": "Chaffinch",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 200,
+   "high_hz": 29000,
+   "best_hz": [
+    3200,
+    3200
+   ],
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "bullfinch",
+   "name": "Bullfinch",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 200,
+   "high_hz": 21000,
+   "best_hz": [
+    3200,
+    3200
+   ],
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "snow_bunting",
+   "name": "Snow bunting",
+   "group": "bird",
+   "medium": "air",
+   "low_hz": 400,
+   "high_hz": 7200,
+   "best_hz": null,
+   "sources": [
+    "Beason, What can birds hear? (avian hearing table): https://www.yamhillcounty.gov/DocumentCenter/View/1031/Appendix-F-beason041-what-can-birds-hear-PDF"
+   ]
+  },
+  {
+   "key": "red_eared_turtle",
+   "name": "Red-eared slider turtle",
+   "group": "reptile",
+   "medium": "water",
+   "low_hz": 68,
+   "high_hz": 840,
+   "best_hz": null,
+   "sources": [
+    "Heffner & Heffner (2007) Hearing ranges of laboratory animals, JAALAS 46(1): https://www.academia.edu/36358094/Hearing_Ranges_of_Laboratory_Animals"
+   ]
+  },
+  {
+   "key": "sea_turtle",
+   "name": "Green sea turtle (juvenile)",
+   "group": "reptile",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 800,
+   "best_hz": null,
+   "sources": [
+    "Sea turtle hearing, juvenile green turtles 100-800 Hz: https://www.researchgate.net/publication/312865894_Turtle_and_tuna_hearing"
+   ]
+  },
+  {
+   "key": "bullfrog",
+   "name": "Bullfrog",
+   "group": "amphibian",
+   "medium": "air",
+   "low_hz": 100,
+   "high_hz": 2500,
+   "best_hz": null,
+   "sources": [
+    "Heffner & Heffner (2007) Hearing ranges of laboratory animals, JAALAS 46(1): https://www.academia.edu/36358094/Hearing_Ranges_of_Laboratory_Animals"
+   ]
+  },
+  {
+   "key": "goldfish",
+   "name": "Goldfish",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 20,
+   "high_hz": 3000,
+   "best_hz": [
+    500,
+    500
+   ],
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php",
+    "Wysocki & Ladich (2005) Hearing in fishes under noise conditions (best ~500 Hz in goldfish and catfish): https://pmc.ncbi.nlm.nih.gov/articles/PMC2504637/"
+   ]
+  },
+  {
+   "key": "catfish",
+   "name": "Catfish",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 50,
+   "high_hz": 4000,
+   "best_hz": [
+    500,
+    500
+   ],
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php",
+    "Wysocki & Ladich (2005) Hearing in fishes under noise conditions (best ~500 Hz in goldfish and catfish): https://pmc.ncbi.nlm.nih.gov/articles/PMC2504637/"
+   ]
+  },
+  {
+   "key": "tuna",
+   "name": "Tuna",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 50,
+   "high_hz": 1100,
+   "best_hz": null,
+   "sources": [
+    "LSU School of Veterinary Medicine (Strain / Heffner data): https://www.lsu.edu/vetmed/deafness/hearingrange.php"
+   ]
+  },
+  {
+   "key": "cod",
+   "name": "Atlantic cod",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 0.1,
+   "high_hz": 450,
+   "best_hz": null,
+   "sources": [
+    "GEO ExPro, Fish hear a great deal (cod 0.1-450 Hz; herring optimum 0.6-2 kHz): https://geoexpro.com/marine-seismic-sources-part-viii-fish-hear-a-great-deal/"
+   ]
+  },
+  {
+   "key": "herring",
+   "name": "Herring",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 50,
+   "high_hz": 8000,
+   "best_hz": [
+    600,
+    2000
+   ],
+   "sources": [
+    "GEO ExPro, Fish hear a great deal (cod 0.1-450 Hz; herring optimum 0.6-2 kHz): https://geoexpro.com/marine-seismic-sources-part-viii-fish-hear-a-great-deal/"
+   ]
+  },
+  {
+   "key": "honeybee",
+   "name": "Honey bee colony",
+   "group": "insect",
+   "medium": "substrate",
+   "low_hz": 10,
+   "high_hz": 1000,
+   "best_hz": [
+    350,
+    350
+   ],
+   "sources": [
+    "Tsujiuchi et al. (2007) honey bee antennal flagellum most sensitive near 350 Hz: https://pmc.ncbi.nlm.nih.gov/articles/PMC1794319/"
+   ]
+  }
+ ]
+}
