@@ -31,3 +31,12 @@ def test_search():
     owls = {s.key for s in search("owl")}
     assert {"tawny_owl", "eagle_owl", "owl"} <= owls
     assert all(s.group == "fish" for s in search(group="fish"))
+
+
+def test_group_estimates_and_unsupported():
+    from animaltalk.species import UNSUPPORTED
+
+    for key in ("any_mammal", "any_bird", "any_fish", "any_reptile", "any_amphibian"):
+        assert "group estimate" in SPECIES[key].caveat
+    assert "any_insect" not in SPECIES  # too varied for one estimate
+    assert "greater_wax_moth" in UNSUPPORTED and "greater_wax_moth" not in SPECIES

@@ -2,3 +2,8 @@ brainflow>=5.10
 numpy>=1.24
 scipy>=1.10
 pytest>=7
+# Optional extras:
+# sounddevice           live playback and recording
+# jax                   GPU / TPU acceleration for bulk decoding (pip install "jax[cuda12]" on NVIDIA GPUs)
+# qiskit                quantum kernel on the free local simulator
+# qiskit-ibm-runtime    run the quantum kernel on a real IBM quantum computer (free Open Plan)

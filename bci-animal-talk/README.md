@@ -2,7 +2,7 @@
 
 Uses an **OpenBCI Ultracortex Mark IV headset with the 8-channel Cyton board** to let a person "say" English phrases to an animal with their brain, and to hear the animal's activity back in English.
 
-Supports **61 animals**: mammals, marine mammals, birds, reptiles, amphibians, fish and insects. Each one's cues are built from its measured hearing or vibration range, gathered by web research, with a source for every entry. Snapping turtles and ant colonies have hand-tuned cue sets.
+Supports **119 animals**: mammals, marine mammals, birds, reptiles, amphibians, fish, insects and spiders. Each one's cues are built from its measured hearing or vibration range, gathered by web research, with a source for every entry. For any animal not listed, there are group estimates (`any_mammal`, `any_bird`, `any_fish`, `any_reptile`, `any_amphibian`, `any_marine_mammal`). Snapping turtles and ant colonies have hand-tuned cue sets.
 
 ## How it works, in plain English
 
@@ -25,7 +25,7 @@ Supports **61 animals**: mammals, marine mammals, birds, reptiles, amphibians, f
 ## Which animals?
 
 ```bash
-python -m animaltalk animals                 # all 61, grouped
+python -m animaltalk animals                 # all of them, grouped
 python -m animaltalk animals --group bird    # just birds
 python -m animaltalk animals --search owl    # by name
 python -m animaltalk animals --key dog       # cue details and sources for one animal
@@ -33,10 +33,13 @@ python -m animaltalk animals --key dog       # cue details and sources for one a
 
 For each animal, the three phrases become tones inside its measured hearing range, centered on its most sensitive frequencies where those are known. Each phrase also has its own rhythm, so the animal can tell them apart by pattern as well as pitch. The ranges live in `animaltalk/data/animals.json`. To add an animal, add one entry with its range and a source.
 
-**Why not every animal on Earth?** About 1.5 million animal species have been described, and hearing has been measured for only a few hundred. The catalog includes an animal only when a published range was found. Some limits:
-- **Ultrasonic hearers** (bats, mice, dolphins): ordinary speakers only reach the bottom of their hearing. The tool warns you and suggests an ultrasonic speaker.
-- **Animals without measured ranges** (snapping turtles, ants): snapping turtles use the closest measured relative, and the ant cues are a marked estimate.
-- **Animals that don't use sound or vibration much** (many insects, snakes, octopuses): this approach would need light or scent cues instead.
+**Why not every animal on Earth?** About 1.5 million animal species have been described, and hearing has been measured for only a few hundred. The catalog includes an animal only when a published range was found, and the research results were curated by hand: entries that described sounds an animal makes (not senses), or that contradicted themselves, were dropped. Some limits:
+- **Animals not in the catalog:** use the group estimate (for example `--species any_bird`). It takes the middle of the measured species in that group and says clearly that it's an estimate. There is no estimate for insects and spiders, because they vary too much.
+- **Ultrasonic hearers** (bats, mice, dolphins, bush-crickets): ordinary speakers only reach the bottom of their hearing. The tool warns you and suggests an ultrasonic speaker. Two moths hear *only* ultrasound and are listed as out of reach.
+- **Snapping turtles:** no measurement was found, so they use the closest measured relative, the red-eared slider.
+- **Ants:** the range (250 to 4000 Hz) comes from one studied species, *Crematogaster scutellaris*.
+- **Fish ranges** are mostly the frequencies tested in each study, so real hearing may reach a little further.
+- **Animals that don't use sound or vibration much** (many insects, octopuses): this approach would need light or scent cues instead.
 
 ## Hardware
 
@@ -99,6 +102,47 @@ python -m animaltalk cues   --species snapping_turtle --out cues/
 python -m animaltalk listen --species snapping_turtle --wav tank_recording.wav
 ```
 
+## Extra computing power: GPUs, TPUs, supercomputers and quantum computers
+
+```bash
+python -m animaltalk compute      # shows what this machine has, with a speed test
+```
+
+**The honest starting point:** reading your brain signals live needs very little computing. A normal laptop decodes thousands of times faster than real time, so the headset, not the computer, is the limit. Bigger computers help with two other jobs:
+
+**1. Bulk decoding (GPU, TPU, supercomputer).** Re-processing hours of recorded sessions, or tuning settings across many people. `animaltalk/compute.py` decodes many readings in one batch. Install JAX (`pip install jax`) and the same code runs on an NVIDIA GPU or a Google TPU when one is present, and on the CPU otherwise. Free places to get a GPU or TPU include Google Colab and Kaggle notebooks. Researchers can also apply for free supercomputer time through programs such as ACCESS in the US. Check each service for its current limits.
+
+**2. Teaching it what the animal's sounds mean (quantum computer).** The basic `listen` only says how active the animal is. `learn` goes further: give it folders of labelled recordings and it learns to tell behaviors apart.
+
+```
+recordings/
+  feeding/   clip1.wav, clip2.wav ...
+  resting/   ...
+  alarm/     ...
+```
+
+```bash
+python -m animaltalk learn --demo                                   # try it with built-in synthetic sounds
+python -m animaltalk learn --species snapping_turtle --data recordings/ --kernel both
+python -m animaltalk talk  --species snapping_turtle --listen-after 10 --model behavior_model.json
+```
+
+`--kernel both` trains two versions and tells you how each scored on recordings it had not seen:
+- **classical:** a standard method on an ordinary computer.
+- **quantum:** each recording is loaded into a 4-qubit quantum circuit, and two recordings count as similar when their quantum states overlap. By default this runs on a free quantum simulator on your own computer (Qiskit).
+
+To run on a **real quantum computer for free**, IBM's Open Plan gives 10 minutes of quantum computer time every 28 days. Create an account at quantum.ibm.com, then in your own terminal:
+
+```bash
+pip install qiskit-ibm-runtime
+python -c "from qiskit_ibm_runtime import QiskitRuntimeService as S; S.save_account(token='YOUR_KEY')"
+python -m animaltalk learn --data recordings/ --kernel quantum --quantum-device ibm
+```
+
+Keep your key out of code and chat. The real-hardware path uses the same circuit code that is tested against the simulator, but it has not been run on IBM hardware from this project, so treat the first run as a trial. Keep the training set small (about 20 recordings is 400 circuits) to stay inside the free minutes.
+
+**What to expect from quantum:** today's quantum computers do not beat ordinary ones on small problems like this. On the built-in demo sounds the classical version scores 100% and the simulated quantum version 92%. It's included as a working experiment you can measure, not as a speed-up.
+
 ## Animal welfare
 
 - Start quiet and stay quiet. Loud or sudden sounds and vibrations stress turtles and can trigger alarm behavior in ant colonies.
@@ -115,6 +159,9 @@ python -m animaltalk listen --species snapping_turtle --wav tank_recording.wav
 | `animaltalk/calibration.py` | Tunes the decoder to each person |
 | `animaltalk/audio_io.py` | Live playback with a volume cap, recording, and a simulated animal |
 | `animaltalk/training.py` | Training report: is the animal learning each signal? |
+| `animaltalk/compute.py` | Batch decoding on CPU, GPU or TPU |
+| `animaltalk/behavior.py` | Learns the animal's behaviors from recordings (classical or quantum kernel) |
+| `animaltalk/data/animals.json` | The researched catalog of hearing ranges, with sources |
 | `animaltalk/signal.py` | Cleans the EEG (removes mains hum, keeps 5 to 40 Hz) |
 | `animaltalk/ssvep.py` | Works out which box you're looking at (CCA) |
 | `animaltalk/species.py` | English phrases, the cue for each species, and the English descriptions |
@@ -125,6 +172,6 @@ python -m animaltalk listen --species snapping_turtle --wav tank_recording.wav
 ## Next steps
 
 - Add more phrases (6 to 8 boxes is possible with 8 channels, at lower accuracy).
-- Grow the catalog: fish and invertebrate audiograms (for example the Nedwell 2004 audiogram summary) would add many more species.
+- Collect real labelled recordings for `learn`. The demo sounds are synthetic.
+- Ultrasonic output (192 kHz sound card) for bats, rodents, dolphins and moths.
 - Add light-flash cues for animals that see better than they hear.
-- Train a model on recordings of the animal so the listening side can tell different behaviors apart (feeding, alarm, resting), not just how active it is.

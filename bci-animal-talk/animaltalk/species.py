@@ -69,8 +69,8 @@ ANT_COLONY = Species(
     key="ant_colony",
     name="Ant colony (stridulating species, e.g. harvester or leaf-cutter ants)",
     medium="small vibration exciter touching the nest or foraging surface",
-    # Ant stridulation shows up as substrate vibration, roughly 0.5-5 kHz.
-    sense_band_hz=(500.0, 5000.0),
+    # Ant stridulation, and the range their leg vibration sensors respond to: 250-4000 Hz.
+    sense_band_hz=(250.0, 4000.0),
     phrases=(
         Phrase("Food is here.", Cue(1000.0, 100, 100, 4, "Always follow with sugar water at the feeder.")),
         Phrase("Hello, I'm here.", Cue(700.0, 400, 0, 1, "Play before you open or tend the nest.")),
@@ -83,7 +83,9 @@ ANT_COLONY = Species(
         "high": "The colony is signaling strongly. They may be alarmed or recruiting.",
     },
     group="insect",
-    sources=("Estimate, no measured range found: ant stridulation is carried as substrate vibration, roughly 0.5-5 kHz",),
+    sources=("Masoni et al. (2021) Ants modulate stridulatory signals depending on the behavioural context "
+             "(Crematogaster scutellaris; signals at 250-4000 Hz, matching the sensitivity of the ants' "
+             "subgenual organ): https://pmc.ncbi.nlm.nih.gov/articles/PMC7970987/",),
 )
 
 # ---------------------------------------------------------------------------
@@ -161,8 +163,47 @@ def load_catalog(path=CATALOG_PATH) -> list:
 
 
 SPECIES = {s.key: s for s in (SNAPPING_TURTLE, ANT_COLONY)}
+# Animals with a measured range that ordinary audio hardware cannot reach at all.
+UNSUPPORTED = {}
 for _entry in load_catalog():
-    SPECIES.setdefault(_entry["key"], from_catalog_entry(_entry))
+    try:
+        SPECIES.setdefault(_entry["key"], from_catalog_entry(_entry))
+    except ValueError:
+        UNSUPPORTED[_entry["key"]] = (
+            f"{_entry['name']}: hears only {_entry['low_hz'] / 1000:g}-{_entry['high_hz'] / 1000:g} kHz "
+            "(ultrasound). Needs an ultrasonic speaker and a 192 kHz or faster sound card.")
+
+
+def _group_estimates(min_members: int = 5) -> dict:
+    """A fallback for any animal not in the catalog: the typical range of its group.
+
+    Uses the geometric middle (median in log frequency) of the measured species
+    in that group, so it is an educated guess, clearly labelled as one."""
+    by_group = {}
+    for e in load_catalog():
+        if e["key"] in SPECIES:
+            by_group.setdefault(e["group"], []).append(e)
+    out = {}
+    for group, members in by_group.items():
+        if len(members) < min_members or group in ("insect", "arachnid"):
+            continue  # too few, or too varied (air vs. vibration) for one estimate to mean anything
+        med = lambda vals: math.exp(sorted(math.log(max(v, 1.0)) for v in vals)[len(vals) // 2])
+        media = [m["medium"] for m in members]
+        entry = {
+            "key": "any_" + group.replace(" ", "_"), "name": f"Any {group} (group estimate)", "group": group,
+            "medium": max(set(media), key=media.count),
+            "low_hz": med([m["low_hz"] for m in members]), "high_hz": med([m["high_hz"] for m in members]),
+            "best_hz": None,
+            "sources": [f"Estimate: middle of the measured ranges of the {len(members)} {group} species in this catalog."],
+        }
+        sp = from_catalog_entry(entry)
+        out[sp.key] = Species(**{**sp.__dict__, "caveat": (
+            f"This is a group estimate from {len(members)} measured species, for animals with no measurement "
+            "of their own. Individual species can differ a lot. " + sp.caveat).strip()})
+    return out
+
+
+SPECIES.update(_group_estimates())
 
 
 def search(text: str = "", group: str = "") -> list:

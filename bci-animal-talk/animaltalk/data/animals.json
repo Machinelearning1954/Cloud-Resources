@@ -1,5 +1,5 @@
 {
- "note": "Measured hearing / vibration ranges gathered with Firecrawl web research. Each entry lists its source. Ranges are usually 60 dB SPL limits.",
+ "note": "Measured hearing / vibration ranges gathered with Firecrawl web research and deep-research agents, then curated by hand: entries whose numbers described sounds an animal makes (not senses), or were internally inconsistent, were dropped. Most ranges are 60 dB SPL limits or the range of frequencies tested in the cited audiogram, so real hearing can extend a little further. Each entry lists its source.",
  "animals": [
   {
    "key": "dog",
@@ -772,6 +772,756 @@
    ],
    "sources": [
     "Tsujiuchi et al. (2007) honey bee antennal flagellum most sensitive near 350 Hz: https://pmc.ncbi.nlm.nih.gov/articles/PMC1794319/"
+   ]
+  },
+  {
+   "key": "african_mouthbreeder",
+   "name": "African mouthbreeder (Tilapia macrocephala)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 50,
+   "high_hz": 900,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "european_sea_bass",
+   "name": "European sea bass (Dicentrarchus labrax)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 1600,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "bluegill_sunfish",
+   "name": "Bluegill sunfish (Lepomis macrochirus)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 300,
+   "high_hz": 600,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "bonefish",
+   "name": "Bonefish (Albula vulpes)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 50,
+   "high_hz": 700,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "carp",
+   "name": "Carp (koi) (Cyprinus carpio)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 50,
+   "high_hz": 2000,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "clown_knifefish",
+   "name": "Clown knifefish (Notopterus chitala)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 1000,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "dab",
+   "name": "Dab (Limanda limanda)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 30,
+   "high_hz": 260,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "dusky_damselfish",
+   "name": "Dusky damselfish (Eupomacentrus dorsopunicans)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 800,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "beaugregory_damselfish",
+   "name": "Beaugregory damselfish (Eupomacentrus leucostictus)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 800,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "bicolour_damselfish",
+   "name": "Bicolour damselfish (Eupomacentrus partitus)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 800,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "cocoa_damselfish",
+   "name": "Cocoa damselfish (Eupomacentrus variabilis)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 800,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "honey_gregory_damselfish",
+   "name": "Honey gregory damselfish (Eupomacentrus mellis)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 800,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "longfin_damselfish",
+   "name": "Longfin damselfish (Eupomacentrus diencaeus)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 800,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "threespot_damselfish",
+   "name": "Threespot damselfish (Eupomacentrus planifrons)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 800,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "elephant_nose_fish",
+   "name": "Elephant nose fish (Gnathonemus petersii)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 2500,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "fathead_minnow",
+   "name": "Fathead minnow (Pimephales promelas)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 300,
+   "high_hz": 4000,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "italian_freshwater_goby",
+   "name": "Italian freshwater goby (Padogobius martensii)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 70,
+   "high_hz": 400,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "arno_goby",
+   "name": "Arno goby (Gobius nigricans)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 70,
+   "high_hz": 400,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "black_goby",
+   "name": "Black goby (Gobius niger)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 400,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "blue_gourami",
+   "name": "Blue gourami (Trichogaster trichopterus)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 300,
+   "high_hz": 4000,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "croaking_gourami",
+   "name": "Croaking gourami (Trichopsis vittata)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 2500,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "dwarf_gourami",
+   "name": "Dwarf gourami (Colisa lalia)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 300,
+   "high_hz": 4000,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "kissing_gourami",
+   "name": "Kissing gourami (Helostoma temminckii)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 80,
+   "high_hz": 4000,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "pygmy_gourami",
+   "name": "Pygmy gourami (Trichopsis pumila)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 5000,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "blue_striped_grunt",
+   "name": "Blue-striped grunt (Haemulon sciurus)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 50,
+   "high_hz": 800,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "haddock",
+   "name": "Haddock (Melanogrammus aeglefinus)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 30,
+   "high_hz": 470,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "ling",
+   "name": "Ling (Molva molva)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 40,
+   "high_hz": 550,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "mexican_blind_cave_fish",
+   "name": "Mexican blind cave fish (Astyanax jordani)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 50,
+   "high_hz": 500,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "mexican_tetra",
+   "name": "Mexican tetra (Astyanax mexicanus)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 50,
+   "high_hz": 500,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "mormyrid_electric_fish",
+   "name": "Mormyrid electric fish (Brienomyrus brachyistius)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 1500,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "oscar",
+   "name": "Oscar (Astronotus ocellatus)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 1500,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "oyster_toadfish",
+   "name": "Oyster toadfish (Opsanus tau)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 800,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "paradise_fish",
+   "name": "Paradise fish (Macropodus opercularis)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 1000,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "european_perch",
+   "name": "European perch (Perca fluviatilis)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 50,
+   "high_hz": 200,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "pike_perch",
+   "name": "Pike perch (zander) (Sander lucioperca)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 50,
+   "high_hz": 800,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "pinfish",
+   "name": "Pinfish (Lagodon rhomboides)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 1000,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "pollack",
+   "name": "Pollack (Pollachius pollachius)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 40,
+   "high_hz": 400,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "red_hind_grouper",
+   "name": "Red hind grouper (Epinephelus guttatus)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 100,
+   "high_hz": 1000,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "ruffe",
+   "name": "Ruffe (Gymnocephalus cernua)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 50,
+   "high_hz": 500,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "atlantic_salmon",
+   "name": "Atlantic salmon (Salmo salar)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 32,
+   "high_hz": 380,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "japanese_sardine",
+   "name": "Japanese sardine (Sardinops melanostictus)",
+   "group": "fish",
+   "medium": "water",
+   "low_hz": 256,
+   "high_hz": 2048,
+   "best_hz": null,
+   "sources": [
+    "Nedwell et al. (2004) Fish and Marine Mammal Audiograms, Subacoustech report 534R0214 (range of frequencies tested in the audiogram): https://tethys.pnnl.gov/sites/default/files/publications/Nedwell-2004-Audiograms.pdf"
+   ]
+  },
+  {
+   "key": "cane_toad",
+   "name": "Cane toad (Rhinella horribilis)",
+   "group": "amphibian",
+   "medium": "air",
+   "low_hz": 200,
+   "high_hz": 4000,
+   "best_hz": null,
+   "sources": [
+    "Womack et al. (2017) Earless toads sense low frequencies but miss the high notes (ABR, tones tested 200-4000 Hz): https://pmc.ncbi.nlm.nih.gov/articles/PMC5647310/"
+   ]
+  },
+  {
+   "key": "tokay_gecko",
+   "name": "Tokay gecko (Gekko gecko)",
+   "group": "reptile",
+   "medium": "air",
+   "low_hz": 100,
+   "high_hz": 5000,
+   "best_hz": [
+    1600,
+    2000
+   ],
+   "sources": [
+    "Brittan-Powell et al. (2010) The auditory brainstem response in two lizard species: https://pmc.ncbi.nlm.nih.gov/articles/PMC2933256/"
+   ]
+  },
+  {
+   "key": "green_anole_lizard",
+   "name": "Green anole lizard (Anolis carolinensis)",
+   "group": "reptile",
+   "medium": "air",
+   "low_hz": 100,
+   "high_hz": 7000,
+   "best_hz": [
+    1600,
+    2000
+   ],
+   "sources": [
+    "Brittan-Powell et al. (2010) The auditory brainstem response in two lizard species: https://pmc.ncbi.nlm.nih.gov/articles/PMC2933256/"
+   ]
+  },
+  {
+   "key": "stokes_sea_snake",
+   "name": "Stokes's sea snake (Hydrophis stokesii)",
+   "group": "reptile",
+   "medium": "water",
+   "low_hz": 40,
+   "high_hz": 600,
+   "best_hz": [
+    60,
+    500
+   ],
+   "sources": [
+    "Zdenek et al. (2023) Sound garden: how snakes respond to airborne and groundborne sounds (review of earlier measurements): https://pmc.ncbi.nlm.nih.gov/articles/PMC9928108/"
+   ]
+  },
+  {
+   "key": "royal",
+   "name": "Royal (ball) python (Python regius)",
+   "group": "reptile",
+   "medium": "substrate",
+   "low_hz": 80,
+   "high_hz": 160,
+   "best_hz": null,
+   "sources": [
+    "Zdenek et al. (2023) Sound garden (most sensitive range of the royal python): https://pmc.ncbi.nlm.nih.gov/articles/PMC9928108/"
+   ]
+  },
+  {
+   "key": "hermann_tortoise",
+   "name": "Hermann's tortoise (Testudo hermanni)",
+   "group": "reptile",
+   "medium": "air",
+   "low_hz": 10,
+   "high_hz": 940,
+   "best_hz": null,
+   "sources": [
+    "The Auditory Sense in Tortoises, using Hermann's Tortoise as an Example (literature summary): https://www.researchgate.net/publication/265379185"
+   ]
+  },
+  {
+   "key": "american_alligator",
+   "name": "American alligator (Alligator mississippiensis)",
+   "group": "reptile",
+   "medium": "air",
+   "low_hz": 300,
+   "high_hz": 2000,
+   "best_hz": null,
+   "sources": [
+    "Bierman et al. (2014) Sound localization in the alligator (ABR): https://pmc.ncbi.nlm.nih.gov/articles/PMC4895920/"
+   ]
+  },
+  {
+   "key": "african_clawed_frog",
+   "name": "African clawed frog (Xenopus laevis)",
+   "group": "amphibian",
+   "medium": "water",
+   "low_hz": 200,
+   "high_hz": 4000,
+   "best_hz": [
+    600,
+    600
+   ],
+   "sources": [
+    "Elepfandt et al. (2000) Hearing threshold and frequency discrimination in Xenopus laevis (behavioral conditioning), J Exp Biol 203:3621: https://journals.biologists.com/jeb/article/203/23/3621/8631/"
+   ]
+  },
+  {
+   "key": "tungara_frog",
+   "name": "Tungara frog (Engystomops pustulosus)",
+   "group": "amphibian",
+   "medium": "air",
+   "low_hz": 100,
+   "high_hz": 3000,
+   "best_hz": [
+    500,
+    1000
+   ],
+   "sources": [
+    "Taylor et al. (2019) Behavioral and neural auditory thresholds in a frog: https://pmc.ncbi.nlm.nih.gov/articles/PMC6595421/"
+   ]
+  },
+  {
+   "key": "cope_gray_treefrog",
+   "name": "Cope's gray treefrog (Hyla chrysoscelis)",
+   "group": "amphibian",
+   "medium": "air",
+   "low_hz": 350,
+   "high_hz": 5000,
+   "best_hz": [
+    1300,
+    2600
+   ],
+   "sources": [
+    "Schrode et al. (2014) Auditory brainstem responses in Cope's gray treefrog: https://pmc.ncbi.nlm.nih.gov/articles/PMC3961062/"
+   ]
+  },
+  {
+   "key": "fruit_fly",
+   "name": "Fruit fly (Drosophila melanogaster)",
+   "group": "insect",
+   "medium": "air",
+   "low_hz": 100,
+   "high_hz": 300,
+   "best_hz": null,
+   "sources": [
+    "Hearing in Drosophila (review): https://pmc.ncbi.nlm.nih.gov/articles/PMC4582067/"
+   ]
+  },
+  {
+   "key": "yellow_fever_mosquito",
+   "name": "Yellow fever mosquito (Aedes aegypti)",
+   "group": "insect",
+   "medium": "air",
+   "low_hz": 150,
+   "high_hz": 500,
+   "best_hz": null,
+   "sources": [
+    "Mosquito antennal hearing range, as reviewed in: https://pmc.ncbi.nlm.nih.gov/articles/PMC8755986/"
+   ]
+  },
+  {
+   "key": "desert_locust",
+   "name": "Desert locust (Schistocerca gregaria)",
+   "group": "insect",
+   "medium": "air",
+   "low_hz": 1000,
+   "high_hz": 30000,
+   "best_hz": [
+    4000,
+    8000
+   ],
+   "sources": [
+    "Gordon et al. (2014) Listening to the environment: hearing differences in solitarious and gregarious locusts: https://pmc.ncbi.nlm.nih.gov/articles/PMC4213621/"
+   ]
+  },
+  {
+   "key": "lebinthus_cricket",
+   "name": "Lebinthus cricket (Lebinthus bitaeniatus)",
+   "group": "insect",
+   "medium": "air",
+   "low_hz": 5000,
+   "high_hz": 22000,
+   "best_hz": [
+    9000,
+    15000
+   ],
+   "sources": [
+    "Schneider et al. (2017) Hearing with exceptionally thin tympana (tympanum vibration, 5-22 kHz tested): https://pmc.ncbi.nlm.nih.gov/articles/PMC5681576/"
+   ]
+  },
+  {
+   "key": "gorgona_bush_cricket",
+   "name": "Gorgona bush-cricket (Copiphora gorgonensis)",
+   "group": "insect",
+   "medium": "air",
+   "low_hz": 5000,
+   "high_hz": 50000,
+   "best_hz": [
+    19000,
+    28000
+   ],
+   "sources": [
+    "Jonsson et al. (2016) Auditory mechanics in a bush-cricket (5-50 kHz tested): https://pmc.ncbi.nlm.nih.gov/articles/PMC5046957/"
+   ]
+  },
+  {
+   "key": "termite_colony",
+   "name": "Termite colony (Termitidae)",
+   "group": "insect",
+   "medium": "substrate",
+   "low_hz": 10,
+   "high_hz": 2250,
+   "best_hz": null,
+   "sources": [
+    "Termite vibration sensing: the chordotonal organs and their functional morphology (review): https://pmc.ncbi.nlm.nih.gov/articles/PMC12531595/"
+   ]
+  },
+  {
+   "key": "wandering_spider",
+   "name": "Wandering spider (Cupiennius salei)",
+   "group": "arachnid",
+   "medium": "substrate",
+   "low_hz": 40,
+   "high_hz": 600,
+   "best_hz": [
+    50,
+    100
+   ],
+   "sources": [
+    "Barth (2004) Spider senses: technical perfection and biology (slit sensilla): https://www.researchgate.net/publication/7417862"
+   ]
+  },
+  {
+   "key": "greater_wax_moth",
+   "name": "Greater wax moth (Galleria mellonella)",
+   "group": "insect",
+   "medium": "air",
+   "low_hz": 20000,
+   "high_hz": 300000,
+   "best_hz": null,
+   "sources": [
+    "Moir et al. (2013) Extremely high frequency sensitivity in a 'simple' ear: https://strathprints.strath.ac.uk/43794/"
+   ]
+  },
+  {
+   "key": "large_yellow_underwing_moth",
+   "name": "Large yellow underwing moth (Noctua pronuba)",
+   "group": "insect",
+   "medium": "air",
+   "low_hz": 36000,
+   "high_hz": 94000,
+   "best_hz": null,
+   "sources": [
+    "Hearing diversity in moths confronting a neotropical bat assemblage: https://pubmed.ncbi.nlm.nih.gov/28421281/"
    ]
   }
  ]

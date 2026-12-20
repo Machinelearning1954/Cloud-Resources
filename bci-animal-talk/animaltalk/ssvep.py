@@ -10,7 +10,6 @@ from dataclasses import dataclass
 import numpy as np
 
 from .config import DecoderConfig
-from .signal import preprocess
 
 
 def reference_signals(freq: float, n_samples: int, fs: float, harmonics: int) -> np.ndarray:
@@ -46,12 +45,9 @@ class SSVEPDecoder:
 
     def scores(self, eeg: np.ndarray) -> list:
         """eeg: channels x samples, raw microvolts."""
-        fs = self.cfg.sampling_rate
-        x = preprocess(eeg, fs, self.cfg.band, self.cfg.notch_hz).T
-        return [
-            max_canonical_corr(x, reference_signals(f, x.shape[0], fs, self.cfg.harmonics))
-            for f in self.cfg.freqs
-        ]
+        from .compute import batch_scores  # shared with the GPU/TPU batch path
+
+        return [float(v) for v in batch_scores(np.asarray(eeg)[None], self.cfg, backend="numpy")[0]]
 
     def decide(self, eeg: np.ndarray) -> Decision:
         s = self.scores(eeg)

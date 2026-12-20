@@ -8,6 +8,8 @@
   python -m animaltalk cues      --species ant_colony --out cues/
   python -m animaltalk report    --species snapping_turtle session/session.jsonl
   python -m animaltalk animals   --group bird
+  python -m animaltalk learn     --species snapping_turtle --data recordings/ --kernel both
+  python -m animaltalk compute
 """
 
 import argparse
@@ -17,12 +19,16 @@ import time
 
 from scipy.io import wavfile
 
-from . import audio_io, calibration, quality, training
+import glob
+
+import numpy as np
+
+from . import audio_io, behavior, calibration, compute, quality, training
 from .acquisition import CytonStream, SimulatedStream
 from .config import SSVEP_FREQS, DecoderConfig
 from .listen import activity_level, describe
 from .output import AUDIO_RATE, render_cue, write_wav
-from .species import SPECIES, search
+from .species import SPECIES, UNSUPPORTED, search
 from .ssvep import SSVEPDecoder
 
 DEFAULT_CALIBRATION = "calibration.json"
@@ -78,6 +84,7 @@ def cmd_talk(args) -> None:
     if args.play and not live and args.board == "cyton":
         print("No sound device found (pip install sounddevice). Cues will be saved as WAV files only.")
     animal = audio_io.SimulatedAnimal(species, seed=args.seed) if args.board == "sim" else None
+    model = behavior.BehaviorModel.load(args.model) if args.model else None
 
     print(f"\nTalking to: {species.name}")
     print(f"Output device: {species.medium}")
@@ -128,6 +135,10 @@ def cmd_talk(args) -> None:
                 else:
                     record["response"] = activity_level(audio, rate, species)
                     print(f"  Reply: {species.heard[record['response']]}")
+                    if model is not None and record["response"] != "none":
+                        feats = behavior.clip_features(audio, rate, species.sense_band_hz)
+                        record["behavior"] = model.predict(feats[None])[0]
+                        print(f"  It sounds like: {record['behavior']}.")
             log.write(json.dumps(record) + "\n")
 
 
@@ -135,6 +146,10 @@ def cmd_listen(args) -> None:
     species = SPECIES[args.species]
     rate, audio = wavfile.read(args.wav)
     print(f"{species.name}: {describe(audio, rate, species)}")
+    if args.model:
+        model = behavior.BehaviorModel.load(args.model)
+        guess = model.predict(behavior.clip_features(audio, rate, species.sense_band_hz)[None])[0]
+        print(f"It sounds like: {guess}. (A guess from your {model.kernel} model.)")
 
 
 def cmd_cues(args) -> None:
@@ -151,6 +166,65 @@ def cmd_cues(args) -> None:
 def cmd_report(args) -> None:
     rows = [r for r in training.load(args.logs) if r.get("species") == args.species]
     print(training.report(rows, SPECIES[args.species].name))
+
+
+def cmd_learn(args) -> None:
+    species = SPECIES[args.species]
+    band = species.sense_band_hz
+    if args.demo:
+        clips, labels, rate = behavior.demo_clips(band)
+        feats = np.array([behavior.clip_features(c, rate, band) for c in clips])
+        print("Using built-in demo sounds (resting, feeding, alarm). These are synthetic, not real animals.")
+    else:
+        feats, labels = [], []
+        for folder in sorted(glob.glob(os.path.join(args.data, "*", ""))):
+            for wav in sorted(glob.glob(os.path.join(folder, "*.wav"))):
+                rate, audio = wavfile.read(wav)
+                feats.append(behavior.clip_features(audio, rate, band))
+                labels.append(os.path.basename(os.path.dirname(folder)))
+        if len(set(labels)) < 2 or len(labels) < 8:
+            raise SystemExit(f"Need at least 2 labelled folders and 8 recordings in {args.data} "
+                             "(for example recordings/feeding/*.wav and recordings/resting/*.wav).")
+        feats = np.array(feats)
+    print(f"{len(labels)} recordings, behaviors: {', '.join(sorted(set(labels)))}")
+
+    kernels = ["classical", "quantum"] if args.kernel == "both" else [args.kernel]
+    acc = {}
+    for k in kernels:
+        acc[k] = behavior.cross_validate(feats, labels, k)
+        where = " (simulated on this computer)" if k == "quantum" else ""
+        print(f"  {k} kernel{where}: {acc[k]:.0%} correct on recordings it had not seen")
+    best = max(kernels, key=lambda k: (acc[k], k == "classical"))
+
+    sampler = backend = None
+    if args.quantum_device == "ibm" and "quantum" in kernels:
+        best = "quantum"
+        n = behavior.circuits_needed(len(labels))
+        print(f"Training the saved model on a real IBM quantum computer: {n} circuits. "
+              "This uses some of your free 10 minutes per 28 days.")
+        sampler, backend = behavior.ibm_quantum_sampler()
+        print(f"  Using {backend.name}.")
+    model = behavior.BehaviorModel(best, sampler=sampler, backend=backend).fit(feats, labels)
+    model.save(args.out, species.key)
+    print(f"Saved the {best} model to {args.out}. Use it with: listen --model {args.out}  or  talk --model {args.out}")
+
+
+def cmd_compute(args) -> None:
+    backends = compute.available_backends()
+    print("Compute available on this machine:")
+    for name, device in backends.items():
+        print(f"  {name}: {device}")
+    try:
+        import qiskit  # noqa: F401
+        print("  quantum: Qiskit simulator (free, local). Real IBM hardware via `learn --quantum-device ibm`.")
+    except ImportError:
+        print("  quantum: not installed (pip install qiskit)")
+    for name in backends:
+        b = compute.benchmark(args.windows, name)
+        print(f"Decoding {b['windows']} brain readings on {name} ({b['device']}): {b['seconds']:.2f} s, "
+              f"{b['realtime_factor']:,.0f}x faster than real time")
+    if all(d == "CPU" for d in backends.values()):
+        print("No GPU or TPU here. That's fine for live use: the CPU is already far faster than real time.")
 
 
 def cmd_animals(args) -> None:
@@ -175,6 +249,10 @@ def cmd_animals(args) -> None:
         for s in sorted(groups[g], key=lambda x: x.name):
             print(f"  {s.key:<20} {s.name}")
     print(f"\n{len(found)} animal(s). Use `animals --key <key>` for details and sources.")
+    if not args.search and not args.group:
+        print("Not in the list? Use a group estimate, e.g. --species any_bird or any_fish.")
+        for reason in UNSUPPORTED.values():
+            print(f"Can't be reached with ordinary speakers: {reason}")
 
 
 def add_board_args(p) -> None:
@@ -212,12 +290,14 @@ def main(argv=None) -> None:
                    help="volume cap, 0-1 of full scale (default 0.3)")
     t.add_argument("--listen-after", type=float, default=0.0,
                    help="seconds to record the animal's reaction after each phrase (0 = off)")
+    t.add_argument("--model", default=None, help="behavior model from `learn`, to name the animal's reply")
     t.add_argument("--out", default="session")
     t.set_defaults(func=cmd_talk)
 
     li = sub.add_parser("listen", help="describe a recording of the animal in English")
     li.add_argument("--species", choices=SPECIES, default="snapping_turtle")
     li.add_argument("--wav", required=True)
+    li.add_argument("--model", default=None, help="behavior model from `learn`")
     li.set_defaults(func=cmd_listen)
 
     c = sub.add_parser("cues", help="export every phrase's cue as a WAV file")
@@ -229,6 +309,20 @@ def main(argv=None) -> None:
     r.add_argument("--species", choices=SPECIES, default="snapping_turtle")
     r.add_argument("logs", nargs="+", help="session.jsonl file(s)")
     r.set_defaults(func=cmd_report)
+
+    le = sub.add_parser("learn", help="teach it to tell the animal's behaviors apart from labelled recordings")
+    le.add_argument("--species", choices=SPECIES, default="snapping_turtle")
+    le.add_argument("--data", default="recordings", help="folder with one subfolder of .wav files per behavior")
+    le.add_argument("--demo", action="store_true", help="use built-in synthetic sounds instead of recordings")
+    le.add_argument("--kernel", choices=["classical", "quantum", "both"], default="both")
+    le.add_argument("--quantum-device", choices=["simulator", "ibm"], default="simulator",
+                    help="'ibm' trains on a real IBM quantum computer (free Open Plan account needed)")
+    le.add_argument("--out", default="behavior_model.json")
+    le.set_defaults(func=cmd_learn)
+
+    co = sub.add_parser("compute", help="show CPU / GPU / TPU / quantum options and a speed test")
+    co.add_argument("--windows", type=int, default=512)
+    co.set_defaults(func=cmd_compute)
 
     an = sub.add_parser("animals", help="list every animal you can talk to, with sources")
     an.add_argument("--search", default="", help="filter by name, e.g. owl")
