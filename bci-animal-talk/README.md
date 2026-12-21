@@ -91,7 +91,7 @@ Animals are very good at looking as if they understand (a horse called Clever Ha
 
 **Sign 1 needs a YES tile.** On a touch screen the animal says yes by pressing a YES tile. Without one, the program cannot test this sign. Pressing the offered word's own tile is not counted as a yes, because an animal can simply repeat the word it hears. Even with a YES tile, sign 1 does not yet rule out an animal that reacts to the sound of the offered word itself.
 
-Expect real conversation to take weeks of short daily sessions. In the simulation, a pretend animal that understands passes signs 1 and 2 in all 12 runs checked on each channel (with `--swap-tiles`). A pretend animal that understands nothing (one that picks a side at random, one that always goes to the same side, or a silent one) ticked a sign in 3 of 360 runs, always sign 2, so a tick by chance is rare but possible. The silent one never ticked.
+Expect real conversation to take weeks of short daily sessions. In the simulation, a pretend animal that understands passes signs 1 and 2 in all 12 runs checked on each channel (with `--swap-tiles`). A pretend animal that understands nothing (one that picks a side at random, one that always goes to the same side, or a silent one) ticked a sign by chance in a small number of runs (2 of 80 in one check and 3 of 360 in another, always sign 2), so a tick by chance is rare but possible. The silent one never ticked.
 
 ### Reptiles
 
