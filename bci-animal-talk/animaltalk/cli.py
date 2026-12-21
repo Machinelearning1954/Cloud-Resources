@@ -18,6 +18,7 @@
 import argparse
 import json
 import os
+import re
 import time
 
 from scipy.io import wavfile
@@ -28,14 +29,35 @@ import numpy as np
 
 from . import audio_io, behavior, calibration, channels, compute, conversation, evidence, quality, training
 from . import words as vocab
-from .acquisition import CytonStream, SimulatedStream
+from .acquisition import CytonStream, HeadsetError, SimulatedStream
 from .config import SSVEP_FREQS, DecoderConfig
 from .listen import activity_level, describe
 from .output import AUDIO_RATE, render_cue, write_wav
-from .species import SPECIES, UNSUPPORTED, search
+from .species import SPEAKER_MAX_HZ, SPECIES, UNSUPPORTED, load_catalog, search
 from .ssvep import SSVEPDecoder
 
 DEFAULT_CALIBRATION = "calibration.json"
+MAX_WAIT_S = 3600  # the longest wait for an answer that the command line accepts (one hour)
+
+
+class PlainParser(argparse.ArgumentParser):
+    """Command-line mistakes in plain English. A wrong animal name gets a short hint, not a list of 170 names."""
+
+    def error(self, message: str) -> None:
+        m = re.search(r"argument (--species|--key): invalid choice: '([^']*)'", message)
+        if m:
+            key = m.group(2)
+            if key in UNSUPPORTED:
+                self.exit(2, UNSUPPORTED[key] + "\n")
+            self.exit(2, f"'{key}' is not in the animal list. Find the right name with:\n"
+                         "  python -m animaltalk animals --search <word>\n")
+        super().error(message)
+
+
+def _need_files(paths, hint: str) -> None:
+    missing = [p for p in paths if not os.path.exists(p)]
+    if missing:
+        raise SystemExit(f"Could not find: {', '.join(missing)}. Check the spelling and the folder. {hint}")
 
 
 def open_stream(args):
@@ -88,6 +110,8 @@ def cmd_talk(args) -> None:
     if args.play and not live and args.board == "cyton":
         print("No sound device found (pip install sounddevice). Cues will be saved as WAV files only.")
     animal = audio_io.SimulatedAnimal(species, seed=args.seed) if args.board == "sim" else None
+    if args.model:
+        _need_files([args.model], "Make the model with `learn` first, or check the spelling.")
     model = behavior.BehaviorModel.load(args.model) if args.model else None
 
     print(f"\nTalking to: {species.name}")
@@ -148,9 +172,11 @@ def cmd_talk(args) -> None:
 
 def cmd_listen(args) -> None:
     species = SPECIES[args.species]
+    _need_files([args.wav], "Check the spelling and the folder of the recording.")
     rate, audio = wavfile.read(args.wav)
     print(f"{species.name}: {describe(audio, rate, species)}")
     if args.model:
+        _need_files([args.model], "Make the model with `learn` first, or check the spelling.")
         model = behavior.BehaviorModel.load(args.model)
         guess = model.predict(behavior.clip_features(audio, rate, species.sense_band_hz)[None])[0]
         print(f"It sounds like: {guess}. (A guess from your {model.kernel} model.)")
@@ -168,6 +194,7 @@ def cmd_cues(args) -> None:
 
 
 def cmd_report(args) -> None:
+    _need_files(args.logs, "A session log is usually session/session.jsonl.")
     rows = [r for r in training.load(args.logs) if r.get("species") == args.species]
     print(training.report(rows, SPECIES[args.species].name))
 
@@ -243,13 +270,28 @@ def cmd_compute(args) -> None:
         print("No GPU or TPU here. That's fine for live use: the CPU is already far faster than real time.")
 
 
+def _hz(f: float) -> str:
+    return f"{f / 1000:g} kHz" if f >= 1000 else f"{f:g} Hz"
+
+
 def cmd_animals(args) -> None:
     found = search(args.search, args.group)
     if args.key:
         s = SPECIES[args.key]
         print(s.name)
         print(f"  Group: {s.group}   Output device: {s.medium}")
-        print(f"  Listens between {s.sense_band_hz[0]:g} and {s.sense_band_hz[1]:g} Hz")
+        entry = next((e for e in load_catalog() if e["key"] == s.key), None)
+        if s.key.startswith("any_"):
+            print("  Hearing: a group estimate, not measured for this animal")
+        elif entry is None:
+            print("  Hearing: not measured for this species (see the sources below)")
+        else:
+            print(f"  Hearing (measured): {_hz(entry['low_hz'])} to {_hz(entry['high_hz'])}")
+        lo, hi = s.sense_band_hz
+        print(f"  Cues and listening use {_hz(lo)} to {_hz(hi)}")
+        if entry is not None and entry["high_hz"] > hi:
+            print(f"  The animal hears higher than that, but ordinary speakers cannot play it "
+                  f"(they reach up to {_hz(SPEAKER_MAX_HZ)}).")
         for p in s.phrases:
             print(f"  \"{p.english}\" -> " + (f"{p.cue.tone_hz:g} Hz, {p.cue.pulses} pulse(s)" if p.cue else "nothing"))
         if s.caveat:
@@ -264,7 +306,12 @@ def cmd_animals(args) -> None:
         print(f"{g.title()}:")
         for s in sorted(groups[g], key=lambda x: x.name):
             print(f"  {s.key:<20} {s.name}")
-    print(f"\n{len(found)} animal(s). Use `animals --key <key>` for details and sources.")
+    real = [s for s in found if not s.key.startswith("any_")]
+    estimates = [s for s in found if s.key.startswith("any_")]
+    print(f"\n{len(real)} animal(s) in the list. Use `animals --key <key>` for details and sources.")
+    if estimates:
+        print(f"Plus {len(estimates)} group estimates, for animals not in the list: "
+              f"{', '.join(s.key for s in estimates)}.")
     if not args.search and not args.group:
         print("Not in the list? Use a group estimate, e.g. --species any_bird or any_fish.")
         for reason in UNSUPPORTED.values():
@@ -297,9 +344,38 @@ def default_name(species) -> str:
     return name[:1].upper() + name[1:]
 
 
+def _refuse_mixing(out_dir: str, simulated: bool) -> None:
+    """A log folder holds one kind of session. A demo (simulated) session and a real one in the same log
+    would let the demo rows count toward a real animal's score, so the second kind is refused."""
+    path = os.path.join(out_dir, "conversation.jsonl")
+    if not os.path.exists(path):
+        return
+    with open(path) as f:
+        for line in f:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict) and row.get("type") == "session" and bool(row.get("simulated")) != simulated:
+                if simulated:
+                    raise SystemExit(f"The folder {out_dir} already holds a real session. A demo needs its own "
+                                     "folder: use --out with a different folder name.")
+                raise SystemExit(f"The folder {out_dir} already holds a simulated (demo) session. A real session "
+                                 "needs its own folder: use --out with a different folder name.")
+
+
 def cmd_converse(args) -> None:
     species = SPECIES[args.species]
+    if not 0 < args.wait <= MAX_WAIT_S:  # also refuses NaN
+        raise SystemExit(f"--wait is how many seconds to wait for an answer. Use more than 0 and at most "
+                         f"{MAX_WAIT_S}. The default is 20; 120 suits a slow animal.")
+    if args.confirm < 1:
+        raise SystemExit("--confirm is how many matching readings are needed before a box counts. "
+                         "Use 1 or more. The default is 2.")
+    if args.rounds < 0:
+        raise SystemExit("--rounds is how many readings to run. Use 0 to run until you press Ctrl+C.")
     args.name = args.name or default_name(species)
+    args.out = args.out or ("conversation_demo" if args.board == "sim" else "conversation")
     answer = args.answer or default_answer(species)
     board = answer == "board"
     try:
@@ -312,6 +388,13 @@ def cmd_converse(args) -> None:
         raise SystemExit("--choice needs exactly two words, for example --choice play,outside")
     if not 1 <= len(offers) <= 2:
         raise SystemExit("--offer takes one or two words, for example --offer food,play")
+    not_giveable = [w for w in offers if w not in vocab.GIVABLE]
+    if not_giveable:
+        raise SystemExit(f"You can only offer things that can be given: {', '.join(sorted(vocab.GIVABLE))}. "
+                         f"Not: {', '.join(not_giveable)}. For example: --offer food,play")
+    if args.voices and not os.path.isdir(args.voices):
+        raise SystemExit(f"The voices folder {args.voices} does not exist. Check the spelling, or leave out "
+                         "--voices to use the built-in sounds.")
     if board:
         missing = [w for w in choice if w not in tiles]
         missing += [w for w in offers if w not in tiles and "yes" not in tiles]
@@ -319,6 +402,7 @@ def cmd_converse(args) -> None:
             raise SystemExit(f"The animal's board has no tile for: {', '.join(sorted(set(missing)))}. "
                              f"Add it with --words (now: {', '.join(tiles)}).")
 
+    _refuse_mixing(args.out, simulated=args.board == "sim")
     settings = conversation.Settings(name=args.name, words=tiles, offers=offers, choice=choice,
                                      window_s=args.wait, swap_tiles=args.swap_tiles)
     cfg = DecoderConfig(notch_hz=args.mains)
@@ -330,8 +414,12 @@ def cmd_converse(args) -> None:
     for w in all_words:
         wave, rate = vocab.word_sound(species, w, args.voices)
         sounds[w] = (audio_io.limit(wave, args.max_volume), rate)
+    if args.voices:
+        no_recording = [w for w in all_words if not os.path.exists(os.path.join(args.voices, f"{w}.wav"))]
+        if no_recording:
+            print(f"No recording in {args.voices} for: {', '.join(no_recording)}. Those words use the built-in sound.")
 
-    print(f"Conversation with {args.name} ({species.name})")
+    print(f"Conversation with {conversation.title_line(args.name, species)}")
     print("How it answers: " + {
         "board": "pressing word tiles",
         "watch": "going to the left or right side, which you report",
@@ -378,7 +466,10 @@ def cmd_converse(args) -> None:
         band = (species.sense_band_hz[0], min(species.sense_band_hz[1], AUDIO_RATE / 2 * 0.9))
         channel = channels.StationChannel(channels.LiveStationSource(AUDIO_RATE), AUDIO_RATE, band)
         input(f"Measuring the background at both stations. Keep {args.name} away from them, then press Enter.")
-        channel.calibrate(5.0)
+        try:
+            channel.calibrate(5.0)  # the 5 seconds just before Enter
+        except channels.CalibrationError as e:
+            raise SystemExit(str(e))
     speaker = conversation.LocalSpeaker(sounds, args.max_volume) if use_local else conversation.PageSpeaker(hub, sounds)
 
     server = Server(hub, args.host, args.http_port).start()
@@ -416,6 +507,7 @@ def cmd_converse(args) -> None:
 
 
 def cmd_evidence(args) -> None:
+    _need_files(args.logs, "A conversation log is usually conversation/conversation.jsonl.")
     rows = evidence.load(args.logs)
     name = args.name or next((r["name"] for r in rows if r.get("name")), "the animal")
     print(evidence.report(rows, name))
@@ -429,8 +521,8 @@ def add_board_args(p) -> None:
 
 
 def main(argv=None) -> None:
-    ap = argparse.ArgumentParser(prog="animaltalk", description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = PlainParser(prog="animaltalk", description=__doc__,
+                     formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     ch = sub.add_parser("check", help="check every electrode has a good signal")
@@ -531,7 +623,9 @@ def main(argv=None) -> None:
     cv.add_argument("--sim-animal", choices=["smart", "side-habit", "random", "silent"], default="smart",
                     help="simulation only: what kind of pretend animal to talk to")
     cv.add_argument("--quiet", action="store_true", help="simulation only: print just the evidence summary")
-    cv.add_argument("--out", default="conversation")
+    cv.add_argument("--out", default=None,
+                    help="folder for the transcript and log (default: conversation/ for real sessions, "
+                         "conversation_demo/ for --board sim)")
     cv.set_defaults(func=cmd_converse)
 
     ev = sub.add_parser("evidence", help="check a conversation log for signs the exchange is real")
@@ -540,4 +634,7 @@ def main(argv=None) -> None:
     ev.set_defaults(func=cmd_evidence)
 
     args = ap.parse_args(argv)
-    args.func(args)
+    try:
+        args.func(args)
+    except HeadsetError as e:  # already written in plain English by acquisition.py
+        raise SystemExit(str(e))

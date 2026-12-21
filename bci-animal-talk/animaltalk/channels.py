@@ -29,6 +29,12 @@ import numpy as np
 from scipy.signal import butter, sosfilt
 
 SIDES = ("left", "right")
+REPEAT_S = 1.5        # a second press of the same tile this soon after a counted press is the same press
+SILENT_LEVEL = 1e-6   # a station reading this quiet (in full-scale sound) is no sound at all: the input is dead
+
+
+class CalibrationError(RuntimeError):
+    """The stations cannot be calibrated. The message says why, in plain English."""
 
 
 @dataclass
@@ -62,6 +68,14 @@ class AnswerChannel:
         self.idle_seconds, self.idle_events = 0.0, 0
         return out
 
+    def take_early(self) -> list:
+        """Words the animal used while the question was still being asked (not answers). Cleared on read."""
+        return []
+
+    def take_problem(self) -> str | None:
+        """A plain-English warning about the channel itself (for example a dead microphone), or None."""
+        return None
+
 
 # ------------------------------------------------------------------ board
 
@@ -76,6 +90,8 @@ class BoardChannel(AnswerChannel):
         self.words = set(words)
         self._presses = queue.Queue()
         self._clock = clock
+        self._last_tap = {}         # tile -> time of its last counted press (an answer or an unprompted word)
+        self._early = []            # presses made while a question was still being asked
 
     def press(self, word: str) -> bool:
         """Called by the web server thread. Returns False for a word that is not on the board."""
@@ -85,22 +101,36 @@ class BoardChannel(AnswerChannel):
         return True
 
     def wait(self, seconds: float, question: dict) -> Answer | None:
+        """The animal's answer: the first press made after the question has been asked. A press made before
+        that (while the word was still playing) is too early. It is kept aside and is not an answer."""
         start = self._clock()
-        try:
-            word, at = self._presses.get(timeout=max(seconds, 0.0))
-        except queue.Empty:
-            return None
-        return Answer(word=word, latency=max(at - start, 0.0), how="pressed the tile")
+        end = start + max(seconds, 0.0)
+        while True:
+            try:
+                word, at = self._presses.get(timeout=max(end - self._clock(), 0.0))
+            except queue.Empty:
+                return None
+            if at < start:
+                self._early.append(word)
+                continue
+            self._last_tap[word] = at
+            return Answer(word=word, latency=at - start, how="pressed the tile")
+
+    def take_early(self) -> list:
+        out, self._early = self._early, []
+        return out
 
     def poll(self, elapsed: float) -> list:
         found = []
         while True:
             try:
-                word, _ = self._presses.get_nowait()
+                word, at = self._presses.get_nowait()
             except queue.Empty:
                 break
-            if found and found[-1].word == word:
-                continue  # the same tile hit again straight away is one word, not two
+            last = self._last_tap.get(word)
+            if last is not None and at - last < REPEAT_S:
+                continue  # the same tile hit again straight away is one press, even if the first one was an answer
+            self._last_tap[word] = at
             found.append(Answer(word=word, how="pressed the tile on its own"))
         self.idle_seconds += elapsed
         self.idle_events += len(found)
@@ -112,8 +142,9 @@ class BoardChannel(AnswerChannel):
 class WatchChannel(AnswerChannel):
     """The person watches the animal and reports where it went, using the headset.
 
-    The program never tells the person which word is on which side until after
-    they have reported, so they cannot steer the answer, even by accident."""
+    The program does not show the person which word is on which side, before or after
+    they report. The sound still comes from one side, so someone who can hear it can
+    tell the side (see the README, "The honest limits")."""
 
     kind = "watch"
 
@@ -142,7 +173,7 @@ def _band_filter(rate: int, lo: float, hi: float):
 def band_rms(audio: np.ndarray, rate: int, band: tuple) -> np.ndarray:
     """Loudness inside the species' band, one number per channel."""
     x = np.atleast_2d(np.asarray(audio, dtype=float))
-    if x.shape[0] < x.shape[1]:
+    if x.size and x.shape[0] < x.shape[1]:  # (channels, samples) -> (samples, channels); empty input stays (0, 2)
         x = x.T
     if len(x) < 32:
         return np.zeros(x.shape[1])
@@ -163,18 +194,42 @@ class StationChannel(AnswerChannel):
         self.ratio, self.chunk_s, self.sustain = ratio, chunk_s, sustain
         self.floor = None
         self._armed = True  # False while the animal is still at a station from its last visit
+        self.missing = 0    # chunks of sound that did not arrive (reported once, by take_problem)
 
     def calibrate(self, seconds: float = 5.0) -> None:
-        """Measure the background level at each station. Do this while the animal is away from both."""
-        self.floor = band_rms(self.source.next(seconds), self.rate, self.band) + 1e-9
+        """Measure the background level at each station from the `seconds` of sound just before this call
+        (so press Enter while the animal is away from both). Then start listening afresh.
+
+        A silent reading is refused: a floor of almost zero would make a station look busy forever, or never
+        quiet, so visits could not be told apart."""
+        audio = self.source.recent(seconds)
+        if len(audio) < 0.5 * seconds * self.rate:
+            raise CalibrationError("Not enough sound has been heard yet to measure the background. "
+                                   "Wait a few seconds after starting, then press Enter.")
+        level = band_rms(audio, self.rate, self.band)
+        if np.any(level <= SILENT_LEVEL):
+            raise CalibrationError("A microphone is not picking up any sound (its reading is silent). Check the "
+                                   "sound card's stereo input and the cables, then start again.")
+        self.floor = level
+        self.source.flush()
 
     def after_sound(self) -> None:
         self.source.flush()
+
+    def take_problem(self) -> str | None:
+        if not self.missing:
+            return None
+        self.missing = 0
+        return ("The microphones are not delivering sound, so the stations cannot be checked. "
+                "Check the sound card and its input.")
 
     def _side(self, chunk: np.ndarray) -> tuple:
         """(which station has clear activity in this chunk, if exactly one stands out; is everything quiet)."""
         if self.floor is None:
             raise RuntimeError("Call calibrate() before using the stations.")
+        if len(chunk) < 32:  # no sound arrived: nothing is heard, and the transcript says so
+            self.missing += 1
+            return None, True
         level = band_rms(chunk, self.rate, self.band) / self.floor
         best = int(np.argmax(level))
         other = 1 - best
@@ -256,6 +311,13 @@ class LiveStationSource:
             self._chunks, self._have = ([rest] if len(rest) else []), len(rest)
         return out
 
+    def recent(self, seconds: float) -> np.ndarray:
+        """The last `seconds` of sound heard so far. Does not wait, and does not use the sound up."""
+        n = int(round(seconds * self.rate))
+        with self._lock:
+            audio = np.concatenate(self._chunks) if self._chunks else np.zeros((0, 2), dtype=np.float32)
+        return audio[max(len(audio) - n, 0):] if n > 0 else audio[:0]
+
     def flush(self) -> None:
         with self._lock:
             self._chunks, self._have = [], 0
@@ -288,6 +350,9 @@ class SimStationSource:
         self.t += seconds
         self.bursts = [b for b in self.bursts if b[2] > self.t]
         return audio
+
+    def recent(self, seconds: float) -> np.ndarray:
+        return self.next(seconds)  # a simulation makes fresh sound on request, so there is nothing older to use
 
     def flush(self) -> None:
         pass
@@ -358,7 +423,7 @@ class SimBoard(BoardChannel):
     def wait(self, seconds: float, question: dict) -> Answer | None:
         act = self.animal.respond(question)
         latency = float(self.animal.rng.uniform(1.5, max(min(seconds, 8.0), 1.6)))
-        if act is None:
+        if act is None or latency > seconds:  # an answer that comes after the window has closed does not count
             return None
         if "word" in act:
             word = act["word"]

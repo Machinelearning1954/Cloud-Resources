@@ -38,6 +38,14 @@ def label(word: str) -> str:
     return WORD_BY_KEY[word].label
 
 
+def title_line(name: str, species) -> str:
+    """The animal's name and its kind, once each: "Rex (Dog)", or just "Dog" when the name is the kind."""
+    kind = species.name.split(" (")[0].strip()
+    if name.strip().lower() == kind.lower():
+        return kind
+    return f"{name.strip()} ({kind})"
+
+
 # ----------------------------------------------------------------- clocks
 
 class RealClock:
@@ -252,7 +260,7 @@ class Conversation:
         self.session_id = f"{int(self.clock.now() * 1000):x}-{int(self.rng.integers(1 << 30)):x}"
         self._write({"type": "session", "answer": channel.kind, "words": list(settings.words),
                      "simulated": simulated, "window_s": settings.window_s})
-        self._line(f"--- Conversation with {settings.name} ({species.name}) ---", stamp=False)
+        self._line(f"--- Conversation with {title_line(settings.name, species)} ---", stamp=False)
         self._show()
 
     # ---- bookkeeping
@@ -288,7 +296,10 @@ class Conversation:
                             hint=getattr(self.picker, "hint", ""), waiting=waiting, question=question)
 
     def _balanced_side(self, key) -> str:
-        """Left or right, in an order nobody can predict but with both used equally often."""
+        """Left or right: equal numbers of each in every block of four, in random order within the block.
+
+        This keeps the two sides equally used. It does NOT make the order unpredictable: within a block the
+        last side is fixed by the first three, and the transcript shows which side each question used."""
         block = self._blocks.setdefault(key, [])
         if not block:
             block.extend(["left", "right", "left", "right"])
@@ -319,7 +330,11 @@ class Conversation:
 
         heard = self.channel.poll(elapsed)
         self._flush_idle()
+        self._mic_check()
         if heard:
+            if index is not None:  # the box was for the menu that has just changed: say so, do not drop it silently
+                self._line("(Your box press was not sent, because the animal spoke at the same moment. "
+                           "Look at the box again.)")
             for ans in heard:
                 self._animal_spoke(ans)
             self.picker.reset()
@@ -337,9 +352,8 @@ class Conversation:
         pilot = getattr(self.picker, "pilot", None)
         if pilot is not None:
             pilot.acted(action)
-        if self.mode != "followup" and self.waiting:
-            self._reply_to(self.waiting.pop())
-            self.waiting.clear()
+        if self.mode == "menu" and self.waiting:  # one reply at a time, in the order the animal spoke
+            self._reply_to(self.waiting.pop(0))
         self._show()
 
     def run(self, rounds: int = 0) -> None:
@@ -367,13 +381,26 @@ class Conversation:
 
     # ---- the animal speaks first
 
+    def _said(self, word) -> str:
+        """How a transcript line names what the animal did: its word, or 'came over' for a visit."""
+        return "came over" if word is None else label(word)
+
+    def _log_unprompted(self, ans) -> dict:
+        """Log something the animal did on its own. A word is logged as a word. A visit (watch or stations,
+        where the animal cannot press anything) has no word, so it is logged as a visit and never as a word."""
+        if ans.word is None:
+            row = self._write({"type": "came", "id": self._id(), "side": ans.side})
+            self._line(f"{self.s.name}: {ans.how}")   # e.g. "came over on its own; you reported it"
+        else:
+            row = self._write({"type": "initiated", "id": self._id(), "word": ans.word, "side": ans.side})
+            self._line(f"{self.s.name}: {label(ans.word)}  ({ans.how})")
+        return row
+
     def _animal_spoke(self, ans) -> None:
-        word = ans.word or "hello"  # coming over with no question pending means "I'm here"
-        row = self._write({"type": "initiated", "id": self._id(), "word": word, "side": ans.side})
+        row = self._log_unprompted(ans)
         self._last_meant = ans.meant
-        self._line(f"{self.s.name}: {label(word)}  ({ans.how})")
         if self.mode == "followup":
-            self.waiting.append(row)  # finish recording the follow-up first
+            self.waiting.append(row)  # finish recording the follow-up first; this one gets its reply after
         else:
             self._reply_to(row)
 
@@ -381,7 +408,7 @@ class Conversation:
         self.context = row
         self.mode = "reply"
         offer = self.s.offers[0] if self.s.offers else None
-        self.nav.show(menu.reply_menu(row["word"], self.s.choice, self.s.name, offer))
+        self.nav.show(menu.reply_menu(row.get("word"), self.s.choice, self.s.name, offer))  # no word: a visit
 
     # ---- you speak
 
@@ -427,8 +454,7 @@ class Conversation:
     def _drain(self) -> None:
         """Words the animal used just before a question are logged, not mistaken for the answer."""
         for ans in self.channel.poll(0.0):
-            self._write({"type": "initiated", "id": self._id(), "word": ans.word or "hello", "side": ans.side})
-            self._line(f"{self.s.name}: {label(ans.word or 'hello')}  ({ans.how})")
+            self._log_unprompted(ans)
 
     def _judge(self, question: dict, shown: dict | None):
         """Watch mode: the person reports where the animal went, with the headset.
@@ -486,8 +512,22 @@ class Conversation:
             self._show(waiting=f"{self.s.name}'s turn (up to {self.s.window_s:g} s). You said: {text}", question=shown)
             ans = self.channel.wait(self.s.window_s, question)
             self.clock.advance(ans.latency if ans else self.s.window_s)
+        self._log_early(question)
+        self._mic_check()
         self.picker.reset()
         return ans
+
+    def _log_early(self, question: dict) -> None:
+        """A press made while the question was still being asked is too early: logged, never an answer."""
+        for word in self.channel.take_early():
+            self._write({"type": "early", "q": question.get("id"), "word": word})
+            self._line(f"(Pressed {label(word)} while the question was still being asked. "
+                       "Too early, so it does not count.)")
+
+    def _mic_check(self) -> None:
+        problem = self.channel.take_problem()
+        if problem:
+            self._line(f"({problem})")
 
     def _nothing(self, qid: str, ans, kind: str = "no_answer") -> bool:
         """Log 'no answer' or 'does not count'. True if there was no usable answer."""
@@ -519,15 +559,17 @@ class Conversation:
             return
         # You said something that is not a question. It is now the animal's turn. What it does
         # here also shows how often it does something after ANY sound, which is what its
-        # answers to real questions are compared against.
-        self._write({**row, "window_s": self.s.window_s})
-        ans = self._ask({"type": "say", "id": sid, "word": word}, text, [(word, "both")])
+        # answers to real questions are compared against. In watch and stations modes an offer is played
+        # on one side only, so the greeting is played on one side too (balanced), and the two are comparable.
+        side = self._balanced_side(("say", word)) if self.sided else None
+        self._write({**row, "window_s": self.s.window_s, "side": side})
+        ans = self._ask({"type": "say", "id": sid, "word": word, "side": side}, text, [(word, side or "both")])
         if self._nothing(sid, ans, "no_reply"):
             return
         self._last_meant = ans.meant
-        reply = self._write({"type": "reply", "id": self._id(), "q": sid, "word": ans.word or "hello",
+        reply = self._write({"type": "reply", "id": self._id(), "q": sid, "word": ans.word,
                              "side": ans.side, "latency_s": round(ans.latency, 2)})
-        self._line(f"{self.s.name}: {label(reply['word'])}  ({self._after(ans)})")
+        self._line(f"{self.s.name}: {self._said(reply['word'])}  ({self._after(ans)})")
         self._reply_to(reply)
 
     def _offer(self, word: str, thread=None) -> None:
@@ -536,7 +578,7 @@ class Conversation:
         side = self._balanced_side(("offer", word)) if self.sided else None
         qid = self._id()
         text = ask_text(word)
-        # In watch mode the side stays hidden from you until you have reported what the animal did.
+        # In watch mode the side is never printed, so the transcript cannot tell you where the word was.
         self._line(f"You: {text}" + (f"  (played at the {side} {self.place})" if side and not self.watch else ""))
         self._write({"type": "offer", "id": qid, "word": word, "side": side, "window_s": self.s.window_s,
                      "thread": thread})
@@ -548,13 +590,20 @@ class Conversation:
         else:
             said = "yes" if ans.word in ("yes", word) else ans.word
         self._last_meant = ans.meant
-        self._write({"type": "answer", "q": qid, "word": said, "side": ans.side, "latency_s": round(ans.latency, 2)})
-        if said is None:
+        # On a board, pressing the offered word itself still moves on to "did it take it?", but the log keeps
+        # the raw press ("pressed"), because the evidence checks count only a YES tile as a yes.
+        self._write({"type": "answer", "q": qid, "word": said, "side": ans.side, "pressed": ans.word,
+                     "latency_s": round(ans.latency, 2)})
+        if self.watch:
+            # The watcher is not told where the word was: that would teach them the sides during the session.
+            # The side stays in the log (the answer row), which the evidence checks read.
+            self._line(f"{self.s.name}: {'took it' if said == 'yes' else 'did not take it'}  ({self._after(ans)})")
+        elif said is None:
             self._line(f"{self.s.name} went to the other {self.place}: the word was on the {side}.  ({self._after(ans)})")
         elif self.sided:
             self._line(f"{self.s.name}: YES  ({self._after(ans)}, where the word was)")
         else:
-            self._line(f"{self.s.name}: {label(said)}  ({self._after(ans)})")
+            self._line(f"{self.s.name}: {label(ans.word)}  ({self._after(ans)})")
         if said == "yes":
             self._ask_followup(qid, word, thread)
 
@@ -582,6 +631,9 @@ class Conversation:
         side = ans.side or next((s for s, w in sides.items() if w == word), None)
         self._last_meant = ans.meant
         self._write({"type": "answer", "q": qid, "word": word, "side": side, "latency_s": round(ans.latency, 2)})
-        self._line(f"{self.s.name}: {label(word)}  ({self._after(ans)}" + (f"; {layout})" if self.watch else ")"))
+        if self.watch:  # say only where the animal went; the word and its side stay in the log, not on screen
+            self._line(f"{self.s.name}: {self._after(ans)}")
+        else:
+            self._line(f"{self.s.name}: {label(word)}  ({self._after(ans)})")
         if word in (a, b):
             self._ask_followup(qid, word, thread)

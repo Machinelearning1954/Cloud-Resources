@@ -143,14 +143,17 @@ def _follows_word(n=16, prefer="play"):
             for i in range(n)]
 
 
-def test_all_four_signs_for_an_animal_that_understands():
+def test_an_animal_that_understands_passes_signs_one_and_two_but_not_three_or_four_yet():
+    # Signs 3 and 4 cannot reach yes until the program records food given without being asked
+    # (a baseline). Taking food every time is not evidence of meaning on its own.
     rows = _log(n_offers=20, yes=17, controls=20, control_hits=2, choices=_follows_word(),
-                followups=[True] * 9, initiated=6, init_took=6)
+                followups=[True] * 9, initiated=12, init_took=12)
     a = evidence.analyse(rows)
     assert {k: v["state"] for k, v in a["signs"].items()} == {
-        "reacts": "yes", "chooses": "yes", "means_it": "yes", "initiates": "yes"}
-    assert a["score"] == 4
-    assert "All four signs are present" in evidence.report(rows, "Rex")
+        "reacts": "yes", "chooses": "yes", "means_it": "more", "initiates": "more"}
+    assert a["score"] == 2
+    text = evidence.report(rows, "Rex")
+    assert "cannot be ticked yet" in text and "All four" not in text
 
 
 def test_an_animal_that_reacts_to_any_sound_does_not_pass_sign_one():
@@ -189,23 +192,50 @@ def test_too_few_choices_or_no_pattern():
     mixed = [("play" if i % 2 else "outside", "left" if i % 4 < 2 else "right", "play" if i % 4 in (1, 2) else "outside")
              for i in range(24)]
     assert evidence.analyse(_log(choices=mixed))["signs"]["chooses"]["pairs"][0]["verdict"] == "no_pattern"
+    # not significant yet is "not yet enough", never a clear "no"
+    assert evidence.analyse(_log(choices=mixed))["signs"]["chooses"]["state"] == "more"
+    text = evidence.report(_log(choices=mixed), "Rex")
+    assert "Not yet enough to tell" in text and "No pattern" not in text
 
 
 def test_means_it_needs_follow_through():
     assert evidence.analyse(_log(followups=[True] * 5))["signs"]["means_it"]["state"] == "more"
-    assert evidence.analyse(_log(followups=[True] * 9 + [False]))["signs"]["means_it"]["state"] == "yes"
+    # 9 of 10 is over the bar, but food taken whenever it is given cannot tick sign 3 without a baseline
+    assert evidence.analyse(_log(followups=[True] * 9 + [False]))["signs"]["means_it"]["state"] == "more"
     assert evidence.analyse(_log(followups=[True] * 5 + [False] * 5))["signs"]["means_it"]["state"] == "no"
     # a little under the bar with few tries could be bad luck: not a yes, but not a no either
     assert evidence.analyse(_log(followups=[True] * 7 + [False] * 2))["signs"]["means_it"]["state"] == "more"
-    assert "close to the bar" in evidence.report(_log(followups=[True] * 7 + [False] * 2), "Rex")
+    assert "close to 80%" in evidence.report(_log(followups=[True] * 7 + [False] * 2), "Rex")
     # "could not give it" is not counted either way
     assert evidence.analyse(_log(followups=[None] * 20))["signs"]["means_it"]["n"] == 0
 
 
-def test_starting_conversations_counts_only_when_it_takes_what_it_asked_for():
+def test_close_to_the_bar_is_said_only_when_it_is_close():
+    text = evidence.report(_log(followups=[True] * 4 + [False] * 4), "Rex")
+    assert "close to" not in text and "under 80%" in text and "(4 of 8)" in text
+    assert "clearly under" in evidence.report(_log(followups=[True] * 2 + [False] * 8), "Rex")
+
+
+def test_starting_conversations_needs_ten_requests_and_cannot_tick_without_a_baseline():
+    assert evidence.MIN_INITIATED == 10
     assert evidence.analyse(_log(initiated=3, init_took=3))["signs"]["initiates"]["state"] == "more"
-    assert evidence.analyse(_log(initiated=8, init_took=8))["signs"]["initiates"]["state"] == "yes"
+    assert evidence.analyse(_log(initiated=5, init_took=4))["signs"]["initiates"]["state"] == "more"
+    assert evidence.analyse(_log(initiated=12, init_took=12))["signs"]["initiates"]["state"] == "more"
     assert evidence.analyse(_log(initiated=12, init_took=4))["signs"]["initiates"]["state"] == "no"
+
+
+def test_refusals_are_shown_beside_the_take_rate_and_left_out_of_it():
+    rows = [{"type": "session"}]
+    for i in range(7):  # granted: taken
+        rows += [{"type": "initiated", "id": f"g{i}", "word": "play"},
+                 {"type": "say", "id": f"y{i}", "word": "yes", "thread": f"g{i}"},
+                 {"type": "followup", "ref": f"g{i}", "thread": f"g{i}", "word": "play", "took": True}]
+    for i in range(2):  # turned down: "No. Not now."
+        rows += [{"type": "initiated", "id": f"r{i}", "word": "food"},
+                 {"type": "say", "id": f"n{i}", "word": "no", "thread": f"r{i}"}]
+    a = evidence.analyse(rows)["signs"]["initiates"]
+    assert (a["followed"], a["took"], a["refused"]) == (7, 7, 2)
+    assert "You turned down 2 of its requests" in evidence.report(rows, "Rex")
 
 
 def test_a_follow_up_counts_for_the_exchange_the_animal_started():
@@ -216,7 +246,19 @@ def test_a_follow_up_counts_for_the_exchange_the_animal_started():
                   "window_s": 20, "thread": f"i{i}"},
                  {"type": "answer", "q": f"c{i}", "word": "food", "side": "left"},
                  {"type": "followup", "ref": f"c{i}", "thread": f"i{i}", "word": "food", "took": True}]
-    assert evidence.analyse(rows)["signs"]["initiates"]["state"] == "yes"
+    got = evidence.analyse(rows)["signs"]["initiates"]
+    assert (got["followed"], got["took"]) == (6, 6)   # the chosen follow-ups belong to the animal's exchanges
+    assert got["state"] == "more"                     # and still cannot tick yes without a baseline
+
+
+def test_an_answer_to_an_offer_is_not_counted_as_the_animal_starting_a_conversation():
+    # Taking food that was offered is sign 3's business. Sign 4 counts only follow-ups to exchanges the animal
+    # started itself. An animal that starts nothing shows no sign-4 follow-ups, however often it takes food.
+    takes = evidence.analyse(_log(followups=[True] * 12))["signs"]["initiates"]
+    assert (takes["n"], takes["followed"], takes["took"]) == (0, 0, 0)
+    assert takes["state"] == "more"
+    refuses = evidence.analyse(_log(followups=[False] * 12))["signs"]["initiates"]
+    assert refuses["followed"] == 0 and refuses["state"] == "more"   # not "no": it never started anything
 
 
 def test_rounds_that_did_not_count_are_left_out():
@@ -231,6 +273,43 @@ def test_report_is_plain_and_honest_when_empty_or_simulated():
     text = evidence.report([{"type": "session", "simulated": True}], "Rex")
     assert "SIMULATED" in text and "0 of 4" in text
     assert "Nothing is shown yet" in text
+
+
+def test_only_a_yes_tile_counts_as_yes_on_a_board():
+    # An animal that presses the offered word's own tile (an echo) does not answer "yes".
+    echo = _log(n_offers=20, yes=20, controls=20, control_hits=0)
+    for r in echo:
+        if r["type"] == "answer":
+            r.update(word="food", pressed="food")
+    assert evidence.analyse(echo)["signs"]["reacts"]["accepted"] == 0
+    assert evidence.analyse(echo)["signs"]["reacts"]["state"] != "yes"
+    said_yes = _log(n_offers=20, yes=20, controls=20, control_hits=0)
+    for r in said_yes:
+        if r["type"] == "answer":
+            r["pressed"] = "yes"
+    assert evidence.analyse(said_yes)["signs"]["reacts"]["state"] == "yes"
+
+
+def test_a_board_without_a_yes_tile_says_sign_one_cannot_be_shown():
+    rows = [{"type": "session", "answer": "board", "words": ["food", "play", "outside", "touch"]}]
+    rows += _log(n_offers=20, yes=20, controls=20, control_hits=0)[1:]
+    for r in rows:
+        if r["type"] == "answer":
+            r.update(word="food", pressed="food")
+    sign = evidence.analyse(rows)["signs"]["reacts"]
+    assert sign["no_yes_tile"] and sign["state"] == "more"
+    assert "no YES tile" in evidence.report(rows, "Rex")
+
+
+def test_a_cut_off_line_is_skipped_with_a_warning(tmp_path, capsys):
+    good = json.dumps({"type": "session", "simulated": False})
+    path = tmp_path / "conversation.jsonl"
+    path.write_text(good + "\n" + '{"type": "answer", "q": "x"' + "\n" + good + "\n")
+    rows = evidence.load([str(path)])
+    assert len(rows) == 2
+    err = capsys.readouterr().err
+    assert "skipped 1 line" in err and "could not be read" in err
+    assert "Conversation evidence for Rex" in evidence.report(rows, "Rex")
 
 
 # --------------------------------------------------------------- channels
@@ -251,6 +330,88 @@ def test_board_wait_returns_a_press_or_gives_up():
     answer = board.wait(2.0, {"type": "offer", "word": "food"})
     assert answer.word == "yes" and answer.latency < 1.5
     assert board.wait(0.05, {"type": "offer", "word": "food"}) is None
+
+
+def test_a_repeat_tap_on_the_same_tile_is_one_press_even_when_the_first_was_an_answer():
+    now = [1.0]
+    board = channels.BoardChannel(("food", "play"), clock=lambda: now[0])
+    board.press("food")
+    answer = board.wait(5.0, {"type": "offer", "word": "food"})
+    assert answer.word == "food" and answer.latency == 0.0
+    now[0] = 1.1
+    board.press("food")                       # the same tile again 0.1 s later, still queued
+    assert board.poll(0.0) == []              # not a new word the animal chose
+    now[0] = 4.0
+    board.press("food")                       # a deliberate press 3 s later counts again
+    assert [a.word for a in board.poll(0.0)] == ["food"]
+
+
+def test_a_press_made_while_the_question_is_still_being_asked_is_too_early_not_an_answer():
+    now = [0.0]
+    board = channels.BoardChannel(("food", "play"), clock=lambda: now[0])
+    board.press("play")                       # pressed while the word was still being said
+    now[0] = 2.0                              # the question's window opens after the word
+    assert board.wait(0.5, {"type": "offer", "word": "food"}) is None
+    assert board.take_early() == ["play"] and board.take_early() == []
+    board.press("food")
+    assert board.wait(0.5, {"type": "offer", "word": "food"}).word == "food"
+
+
+def test_a_stereo_input_that_delivers_no_sound_is_reported_not_crashed():
+    class Dead:
+        def next(self, seconds):
+            return np.zeros((0, 2), dtype=np.float32)
+
+        def flush(self):
+            pass
+
+    ch = channels.StationChannel(Dead(), 8000, (50.0, 1000.0))
+    ch.floor = np.array([0.01, 0.01])
+    assert ch.wait(4.0, {}) is None
+    assert "not delivering sound" in ch.take_problem() and ch.take_problem() is None
+    assert channels.band_rms(np.zeros((0, 2)), 8000, (50.0, 1000.0)).shape == (2,)
+
+
+class _Recorder:
+    """Stands in for the stereo input: `recent` gives the last seconds of a stored recording."""
+
+    def __init__(self, audio, rate):
+        self.audio, self.rate, self.flushed = audio, rate, False
+
+    def recent(self, seconds):
+        n = int(round(seconds * self.rate))
+        return self.audio[max(len(self.audio) - n, 0):]
+
+    def next(self, seconds):
+        raise AssertionError("calibration must not read the oldest sound in the buffer")
+
+    def flush(self):
+        self.flushed = True
+
+
+def test_calibration_measures_the_seconds_just_before_enter_and_refuses_silence():
+    rate = 8000
+    t = np.arange(5 * rate) / rate
+    loud = np.stack([0.3 * np.sin(2 * np.pi * 300 * t), np.zeros_like(t)], axis=1)   # left station busy
+    quiet = np.random.default_rng(0).normal(0, 0.01, (5 * rate, 2))
+    source = _Recorder(np.concatenate([loud, quiet]), rate)
+    ch = channels.StationChannel(source, rate, (50.0, 1000.0))
+    ch.calibrate(5.0)
+    assert ch.floor[0] < 0.02 and ch.floor[1] < 0.02 and source.flushed
+    silent = channels.StationChannel(_Recorder(np.zeros((5 * rate, 2)), rate), rate, (50.0, 1000.0))
+    with pytest.raises(channels.CalibrationError, match="silent"):
+        silent.calibrate(5.0)
+    short = channels.StationChannel(_Recorder(np.zeros((rate, 2)), rate), rate, (50.0, 1000.0))
+    with pytest.raises(channels.CalibrationError, match="Not enough sound"):
+        short.calibrate(5.0)
+
+
+def test_the_live_input_keeps_the_latest_sound_without_using_it_up():
+    live = channels.LiveStationSource.__new__(channels.LiveStationSource)  # bypass the sound card
+    live.rate, live._lock = 100, threading.Condition()
+    live._chunks, live._have = [np.zeros((300, 2)), np.ones((200, 2))], 500
+    assert live.recent(2.0).shape == (200, 2) and live.recent(2.0).min() == 1.0
+    assert live.recent(10.0).shape == (500, 2) and live._have == 500
 
 
 def _stations(seed=0):
@@ -309,7 +470,8 @@ def test_band_rms_is_per_channel_and_band_limited():
 
 # ----------------------------------------------------------------- engine
 
-def _sim(species=DOG, answer="board", animal="smart", rounds=900, seed=1, swap=False, out=None):
+def _sim(species=DOG, answer="board", animal="smart", rounds=900, seed=1, swap=False, out=None,
+         pilot=conversation.SimPilot):
     board = answer == "board"
     tiles = words.BOARD_STARTER if board else words.STATION_STARTER
     offers = ("food", "play") if board else ("food",)
@@ -319,7 +481,7 @@ def _sim(species=DOG, answer="board", animal="smart", rounds=900, seed=1, swap=F
                else channels.SimStations(pet, species.sense_band_hz, seed=seed))
     plan = [("offer", w) for w in offers] + [("choice",) + choice, ("say", "hello"), ("rest",)]
     picker = conversation.HeadsetPicker(SimulatedStream(None, seed=seed), SSVEPDecoder(DecoderConfig()), 2,
-                                        conversation.SimPilot(plan, seed=seed))
+                                        pilot(plan, seed=seed))
     lines = []
     settings = conversation.Settings(name="Rex", words=tiles, offers=offers, choice=choice, swap_tiles=swap)
     convo = conversation.Conversation(species, picker, channel, settings, out_dir=out,
@@ -332,9 +494,11 @@ def _states(convo):
     return {k: v["state"] for k, v in evidence.analyse(convo.rows)["signs"].items()}
 
 
-def test_smart_animal_on_a_touch_screen_shows_all_four_signs():
-    convo, lines = _sim(swap=True, rounds=2500)  # a short session honestly says "more needed" on sign 4
-    assert _states(convo) == {"reacts": "yes", "chooses": "yes", "means_it": "yes", "initiates": "yes"}
+def test_smart_animal_on_a_touch_screen_passes_the_two_checks_it_can_pass():
+    # Signs 3 and 4 stay "more" until a baseline exists (food given without being asked), so even a smart
+    # animal's food-taking cannot tick them.
+    convo, lines = _sim(swap=True, rounds=2500)
+    assert _states(convo) == {"reacts": "yes", "chooses": "yes", "means_it": "more", "initiates": "more"}
     assert any(line.endswith("You: Do you want food?") for line in lines)
     assert any("Rex: " in line and "pressed the tile on its own" in line for line in lines)
 
@@ -351,16 +515,61 @@ def test_an_animal_that_understands_nothing_shows_no_signs(animal, answer):
     assert "yes" not in _states(convo).values(), _states(convo)
 
 
-def test_smart_turtle_in_watch_mode_shows_all_four_signs():
+@pytest.mark.parametrize("answer", ["board", "watch"])
+def test_an_animal_that_understands_nothing_rarely_ticks_sign_two_across_seeds(answer):
+    # Several seeds, not one. Sign 2 is a 5% test, so a coin-flip animal can tick it now and then (in 360
+    # simulated runs, 3 kinds of animal x 3 channels x 40 seeds, 3 ticked, all sign 2). Signs 1, 3 and 4 must
+    # never tick for it.
+    ticks = []
+    for animal in ("side-habit", "random"):
+        for seed in range(5):
+            convo, _ = _sim(TURTLE if answer == "watch" else DOG, answer, animal, swap=True, seed=seed)
+            states = _states(convo)
+            assert not any(states[k] == "yes" for k in ("reacts", "means_it", "initiates")), (animal, seed, states)
+            ticks += [(animal, seed)] if states["chooses"] == "yes" else []
+    assert len(ticks) <= 1, ticks
+
+
+def test_smart_turtle_in_watch_mode_passes_the_two_checks_it_can_pass():
     convo, _ = _sim(TURTLE, "watch", rounds=1200)
-    assert _states(convo) == {"reacts": "yes", "chooses": "yes", "means_it": "yes", "initiates": "yes"}
+    assert _states(convo) == {"reacts": "yes", "chooses": "yes", "means_it": "more", "initiates": "more"}
 
 
 def test_watch_mode_never_shows_the_layout_before_the_person_reports():
     convo, lines = _sim(TURTLE, "watch", rounds=400)
     asked = [line for line in lines if "You: Which one" in line or "You: Do you want" in line]
     assert asked and not any("left" in line or "right" in line for line in asked)
-    assert any("food on the" in line for line in lines if "Rex:" in line)  # revealed with the answer
+    # After the person reports, the transcript must not say where the word was...
+    assert not any(" on the left" in line or " on the right" in line or "the word was" in line for line in lines)
+    # ...but the side is still kept in the log, which the evidence checks read.
+    assert any(r.get("side") for r in convo.rows if r["type"] == "answer")
+
+
+def test_watch_mode_reports_do_not_name_the_word_for_each_side():
+    # The reply after a choice says where the animal went, not which word was there.
+    convo, lines = _sim(TURTLE, "watch", rounds=200)
+    replies = [line for line in lines if "Rex: went to the" in line]
+    assert replies, "expected some reports"
+    assert not any(" food" in line or " calm" in line or " yes" in line for line in replies)
+
+
+class _NotSurePilot(conversation.SimPilot):
+    """A simulated person who presses "Not sure (skip this one)" at every watch-mode question."""
+
+    def look(self, convo):
+        actions = [i.action for i in convo.nav.current.items]
+        if ("judge", "void") in actions:
+            return actions.index(("judge", "void"))
+        return super().look(convo)
+
+
+def test_not_sure_in_watch_mode_skips_the_round_and_is_never_logged_as_an_answer():
+    # If "Not sure" were read as an answer, the program would record a side the animal never went to.
+    convo, _ = _sim(TURTLE, "watch", rounds=300, pilot=_NotSurePilot)
+    kinds = [r["type"] for r in convo.rows]
+    assert kinds.count("void") >= 5, kinds          # several rounds were skipped
+    assert "answer" not in kinds, kinds             # and none of them counted as the animal's answer
+    assert evidence.analyse(convo.rows)["signs"]["reacts"]["asked"] == 0
 
 
 def test_stations_with_a_smart_and_a_side_habit_animal():
@@ -387,6 +596,16 @@ def test_sides_are_used_equally_and_the_log_has_the_expected_shape(tmp_path):
     assert saved == json.loads(json.dumps(convo.rows))
     text = (tmp_path / "conversation.txt").read_text()
     assert text.startswith("--- Conversation with Rex") and text.rstrip().endswith("--- End of conversation ---")
+
+
+def test_greetings_are_placed_on_a_side_like_offers_in_watch_and_stations_modes():
+    watch, _ = _sim(TURTLE, "watch", rounds=500)
+    greetings = [r for r in watch.rows if r["type"] == "say" and r.get("window_s")]
+    assert len(greetings) >= 4
+    assert all(r["side"] in ("left", "right") for r in greetings)
+    assert abs(sum(r["side"] == "left" for r in greetings) - len(greetings) / 2) <= 2
+    board, _ = _sim(DOG, "board", rounds=300)
+    assert all(r["side"] is None for r in board.rows if r["type"] == "say" and r.get("window_s"))
 
 
 def test_nothing_is_sent_unless_the_person_holds_their_gaze():
@@ -445,6 +664,152 @@ def test_a_press_just_before_a_question_is_not_taken_as_its_answer():
     assert kinds == ["session", "initiated", "offer", "no_answer"]
 
 
+class _PressDuringSpeech(conversation.NullSpeaker):
+    """A speaker whose animal presses a tile while the word is still being said."""
+
+    def __init__(self, board, word, times=1):
+        super().__init__()
+        self.board, self.word, self.times = board, word, times
+
+    def play(self, word, side):
+        for _ in range(self.times):
+            self.board.press(self.word)
+        return super().play(word, side)
+
+
+def test_a_press_while_the_question_is_being_asked_is_logged_as_too_early():
+    ticks = iter(range(1, 1000))
+    board = channels.BoardChannel(words.BOARD_STARTER, clock=lambda: float(next(ticks)))
+    convo = conversation.Conversation(DOG, conversation.ClickPicker(tick_s=0.01), board,
+                                      conversation.Settings("Rex", words.BOARD_STARTER, ("food",),
+                                                            ("play", "outside"), window_s=0.05),
+                                      _PressDuringSpeech(board, "play"), echo=None)
+    convo._offer("food")
+    assert [r["type"] for r in convo.rows] == ["session", "offer", "early", "no_answer"]
+    assert convo.rows[2]["word"] == "play" and convo.rows[2]["q"] == convo.rows[1]["id"]
+
+
+def test_a_repeat_tap_right_after_the_answer_is_not_logged_as_a_word_the_animal_chose():
+    now = [5.0]
+    board = channels.BoardChannel(words.BOARD_STARTER, clock=lambda: now[0])
+    convo = conversation.Conversation(DOG, conversation.ClickPicker(tick_s=0.01), board,
+                                      conversation.Settings("Rex", words.BOARD_STARTER, ("food",),
+                                                            ("play", "outside"), window_s=0.05),
+                                      _PressDuringSpeech(board, "food", times=2), echo=None)
+    convo._offer("food")                                  # the first tap is the answer to the offer
+    assert [r["type"] for r in convo.rows] == ["session", "offer", "answer"]
+    now[0] = 5.1
+    convo.step()                                          # the second tap is still queued: a repeat, not a word
+    assert [r["type"] for r in convo.rows] == ["session", "offer", "answer"]
+    convo.close()
+
+
+def test_each_thing_the_animal_says_during_a_follow_up_gets_its_own_reply_menu():
+    board = channels.BoardChannel(words.BOARD_STARTER)
+    picker = conversation.ClickPicker(tick_s=0.01)
+    convo = conversation.Conversation(DOG, picker, board,
+                                      conversation.Settings("Rex", words.BOARD_STARTER, ("food",),
+                                                            ("play", "outside"), window_s=0.05),
+                                      conversation.NullSpeaker(), echo=None)
+    board.press("play")
+    convo.step()
+    picker.click(0)                                     # "Yes. OK." -> did it take it?
+    convo.step()
+    assert convo.mode == "followup"
+    board.press("touch")
+    board.press("outside")                              # two more things, while the follow-up is on screen
+    convo.step()
+    assert convo.mode == "followup" and len(convo.waiting) == 2
+    picker.click(0)                                     # it took the play
+    convo.step()
+    assert convo.nav.current.title == "Rex said PET ME. Your reply?"
+    picker.click(1)                                     # "No. Not now."
+    convo.step()
+    assert convo.nav.current.title == "Rex said OUTSIDE. Your reply?"
+    assert [r["type"] for r in convo.rows].count("initiated") == 3
+    convo.close()
+
+
+def test_a_box_press_is_not_dropped_silently_when_the_animal_speaks_at_the_same_moment():
+    board = channels.BoardChannel(words.BOARD_STARTER)
+    picker = conversation.ClickPicker(tick_s=0.01)
+    lines = []
+    convo = conversation.Conversation(DOG, picker, board,
+                                      conversation.Settings("Rex", words.BOARD_STARTER, ("food",),
+                                                            ("play", "outside"), window_s=0.05),
+                                      conversation.NullSpeaker(), echo=lines.append)
+    board.press("play")
+    picker.click(0)
+    convo.step()                                        # the animal's tap is heard in the same step as the press
+    assert any("was not sent" in line for line in lines)
+    assert convo.mode == "reply"
+
+
+# ------------------------------------------------------- visits and the logs
+
+def test_a_watch_animal_that_only_wanders_is_logged_as_visits_not_words():
+    convo, _ = _sim(TURTLE, "watch", animal="random", rounds=900)
+    kinds = {r["type"] for r in convo.rows}
+    assert "came" in kinds and "initiated" not in kinds
+    text = evidence.report(convo.rows, "Rex")
+    assert "came over on its own" in text and "Used a word" not in text and "HELLO" not in text
+
+
+def test_visits_in_old_logs_are_read_as_visits_and_never_as_words():
+    old = [{"type": "session", "answer": "watch", "simulated": False}]
+    old += [{"type": "initiated", "id": f"v{i}", "word": "hello", "side": None} for i in range(3)]
+    a = evidence.analyse(old)["signs"]["initiates"]
+    assert a["n"] == 0 and a["visits"] == 3
+    text = evidence.report(old, "Rex")
+    assert "came over on its own 3 times" in text and "HELLO" not in text and "has not used a word" in text
+    board = [{"type": "session", "answer": "board", "simulated": False},
+             {"type": "initiated", "id": "b", "word": "hello"}]
+    assert evidence.analyse(board)["signs"]["initiates"]["n"] == 1   # a HELLO tile on a board is a word
+
+
+def test_a_follow_up_after_a_visit_does_not_count_as_the_animal_asking():
+    rows = [{"type": "session", "answer": "stations", "simulated": False},
+            {"type": "came", "id": "c1", "side": "left"}]
+    rows += [{"type": "offer", "id": "o1", "word": "food", "side": "left", "window_s": 20, "thread": "c1"},
+             {"type": "answer", "q": "o1", "word": "yes", "side": "left", "latency_s": 1.0},
+             {"type": "followup", "ref": "o1", "thread": "c1", "word": "food", "took": True}]
+    a = evidence.analyse(rows)["signs"]["initiates"]
+    assert a["followed"] == 0 and a["visits"] == 1
+
+
+def test_a_log_that_mixes_demo_and_real_sessions_is_not_scored():
+    rows = [{"type": "session", "simulated": True, "answer": "board"}, {"type": "end"},
+            {"type": "session", "simulated": False, "answer": "board"}, {"type": "end"}]
+    text = evidence.report(rows, "Rex")
+    assert text.startswith("This log mixes") and "Signs of real" not in text
+
+
+def test_a_demo_writes_its_own_log_and_demo_and_real_sessions_are_never_mixed(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    cli.main(["converse", "--species", "dog", "--name", "Rex", "--board", "sim", "--seed", "3",
+              "--rounds", "60", "--quiet"])
+    assert (tmp_path / "conversation_demo" / "conversation.jsonl").exists()
+    assert not (tmp_path / "conversation").exists()
+    with pytest.raises(SystemExit, match="simulated"):
+        cli._refuse_mixing(str(tmp_path / "conversation_demo"), simulated=False)
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "conversation.jsonl").write_text(json.dumps({"type": "session", "simulated": False}) + "\n")
+    with pytest.raises(SystemExit, match="real session"):
+        cli._refuse_mixing(str(real), simulated=True)
+    cli._refuse_mixing(str(tmp_path / "nothing_yet"), simulated=False)   # no log yet: nothing to refuse
+
+
+def test_sides_come_in_equal_blocks_of_four_in_a_random_order():
+    convo = conversation.Conversation(DOG, conversation.ClickPicker(), channels.BoardChannel(("food",)),
+                                      conversation.Settings("Rex", ("food",), ("food",), ("food", "play")),
+                                      seed=7, echo=None)
+    sides = [convo._balanced_side(("offer", "food")) for _ in range(40)]
+    blocks = [tuple(sides[i:i + 4]) for i in range(0, 40, 4)]
+    assert all(sorted(b) == ["left", "left", "right", "right"] for b in blocks)
+    assert len(set(blocks)) > 1   # not the same order in every block
+
+
 # ----------------------------------------------------------------- server
 
 @pytest.fixture
@@ -481,12 +846,57 @@ def test_pages_state_and_sounds_are_served(served):
     hub.sound("food", "left")
     state = json.loads(_open(base + "/state")[2])
     assert state["title"] == "Hello" and state["labels"] == ["a", "b", "c", "d"]
-    assert state["transcript"] == ["You: Hello"] and state["sounds"] == [{"n": 1, "word": "food", "side": "left"}]
+    # Your screen gets no sound list: the order of the sounds would show which word was on which side.
+    assert state["transcript"] == ["You: Hello"] and state["sounds"] == []
+    animal = json.loads(_open(base + "/animal-state")[2])
+    assert animal["transcript"] == ["You: Hello"] and animal["sounds"] == [{"n": 1, "word": "food", "side": "left"}]
     assert state["tiles"] == ["food", "play"] and state["words"]["food"]["label"] == "FOOD"
     status, kind, body = _open(base + "/sound/food.wav")
     assert status == 200 and kind == "audio/wav" and body[:4] == b"RIFF"
     pcm = np.frombuffer(body[44:], dtype=np.int16)
     assert np.abs(pcm).max() / 32767 <= MAX_AMPLITUDE + 1e-3     # the volume cap holds for the animal's speaker too
+
+
+def test_the_layout_is_only_on_the_animals_data_address(served):
+    hub, _, _, base = served
+    hub.update(question={"sides": {"left": "food", "right": None}})
+    hub.sound("food", "left")
+    hub.sound("play", "right")
+    body = _open(base + "/state")[2]
+    yours = json.loads(body)
+    assert yours["question"] is None and yours["sounds"] == []
+    assert b'"side"' not in body and b'"sides"' not in body      # no layout anywhere on your screen's data
+    animal = json.loads(_open(base + "/animal-state")[2])
+    assert animal["question"] == {"sides": {"left": "food", "right": None}}
+    assert [s["side"] for s in animal["sounds"]] == ["left", "right"]
+
+
+def test_only_a_board_takes_touches():
+    from animaltalk.server import Hub, Server
+
+    board_hub = Hub("Rex", ("food", "play"), [7.5, 8.57], {})
+    board_hub.on_press = lambda word: True
+    watch_hub = Hub("Rex", (), [7.5, 8.57], {})           # watch mode: no board, so no touches
+    for hub, touchable in ((board_hub, True), (watch_hub, False)):
+        server = Server(hub, "127.0.0.1", 0).start()
+        try:
+            assert json.loads(_open(f"http://127.0.0.1:{server.port}/animal-state")[2])["touchable"] is touchable
+        finally:
+            server.stop()
+
+
+def test_a_port_already_in_use_stops_with_one_plain_sentence(served):
+    from animaltalk.server import Hub, Server
+
+    hub, _, _, base = served
+    port = int(base.rsplit(":", 1)[1])
+    second = Server(hub, "127.0.0.1", port)            # building it does not take the port yet
+    with pytest.raises(SystemExit) as err:
+        second.start()
+    message = str(err.value.code)
+    assert "already in use" in message and "--http-port" in message and "\n" not in message
+    second.stop()                                       # never started, so nothing to stop
+    assert _open(base + "/state")[0] == 200            # the first conversation's pages are still up
 
 
 def test_presses_and_clicks_are_checked(served):
@@ -543,6 +953,47 @@ def test_each_headset_reading_is_fresh_data():
     assert first.shape == second.shape == (len(stream.eeg_channels), n)
     assert took >= 0.75                                  # really waited for two separate stretches
     assert not np.array_equal(first, second)
+
+
+class _FillingBoard:
+    """Stands in for the BrainFlow board. Its buffer keeps filling while the stream runs, and every sample is
+    numbered, so a test can tell old samples from new ones. Like BrainFlow, get_board_data(n) hands out and
+    removes the oldest n samples."""
+
+    def __init__(self, rows: int, fs: float):
+        self.rows, self.fs, self.sent, self.buffer = rows, fs, 0, []
+
+    def run_for(self, seconds: float) -> None:
+        n = int(round(seconds * self.fs))
+        self.buffer.extend(range(self.sent, self.sent + n))
+        self.sent += n
+
+    def get_board_data_count(self) -> int:
+        self.run_for(0.1)                                # time passes while the reader waits for data
+        return len(self.buffer)
+
+    def get_board_data(self, num_samples=None) -> np.ndarray:
+        take = len(self.buffer) if num_samples is None else min(num_samples, len(self.buffer))
+        taken, self.buffer = self.buffer[:take], self.buffer[take:]
+        return np.tile(np.array(taken, dtype=float), (self.rows, 1))
+
+
+def test_a_reading_uses_only_samples_recorded_after_it_was_asked_for():
+    # Without the flush at the start of read(), the reading would start with signal that was already waiting
+    # in the buffer, up to seconds old. A reading must show what the person is doing now.
+    from brainflow.board_shim import BoardIds, BoardShim
+
+    from animaltalk.acquisition import CytonStream
+
+    BoardShim.disable_board_logger()
+    stream = CytonStream("", board_id=BoardIds.SYNTHETIC_BOARD.value)
+    board = _FillingBoard(rows=max(stream.eeg_channels) + 1, fs=stream.fs)
+    stream.board = board
+    board.run_for(1.5)                                   # the headset has been running for 1.5 s already
+    asked_at = board.sent
+    reading = stream.read(0.4)
+    assert reading.shape == (len(stream.eeg_channels), int(0.4 * stream.fs))
+    assert reading[0].min() >= asked_at                  # every sample came after the call, none from the 1.5 s before
 
 
 # -------------------------------------------------------------------- cli

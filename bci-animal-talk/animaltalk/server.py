@@ -1,8 +1,12 @@
 """The two screens of conversation mode, served from this computer.
 
-  /         your screen: four flickering boxes whose labels change with the menu,
-            plus the running transcript
-  /animal   the animal's screen: big word tiles for a paw, nose or beak
+  /               your screen: four flickering boxes whose labels change with the menu,
+                  plus the running transcript
+  /animal         the animal's screen: big word tiles for a paw, nose or beak
+  /state          the data your screen reads. It never says which word is on which side.
+  /animal-state   the data the animal's screen reads, including which word is on which side.
+                  Your screen does not ask for it, but anyone who types this address can
+                  read the layout, so it is not hidden from someone who looks for it.
 
 Uses only Python's standard library. By default it can only be reached from
 this computer. To put the animal's board on a tablet, start with
@@ -10,6 +14,7 @@ this computer. To put the animal's board on a tablet, start with
 tablet (only do this on a home network you trust).
 """
 
+import errno
 import io
 import ipaddress
 import json
@@ -71,9 +76,19 @@ class Hub:
             self._sounds.append({"n": self._sound_seq, "word": word, "side": side})
             self._seq += 1
 
-    def snapshot(self) -> dict:
+    def snapshot(self, for_animal: bool = False) -> dict:
+        """The data for one of the two pages. Your screen (for_animal=False) never gets the layout: which
+        word is on which side, or the order the words were played in. In watch mode you must not know
+        that until you have reported. Only the animal's screen gets it."""
         with self._lock:
-            return {**self._state, "seq": self._seq, "transcript": list(self._lines), "sounds": list(self._sounds)}
+            snap = {**self._state, "seq": self._seq, "transcript": list(self._lines),
+                    "touchable": self.on_press is not None}  # watch and stations animals cannot touch the tiles
+            if for_animal:
+                snap["sounds"] = list(self._sounds)
+            else:
+                snap["sounds"] = []
+                snap["question"] = None
+            return snap
 
 
 def _local_name(host: str) -> bool:
@@ -126,6 +141,8 @@ def make_handler(hub: Hub):
                 return self._send(200, pages[path], "text/html; charset=utf-8")
             if path == "/state":
                 return self._json(200, hub.snapshot())
+            if path == "/animal-state":
+                return self._json(200, hub.snapshot(for_animal=True))
             if path.startswith("/sound/") and path.endswith(".wav"):
                 key = path[len("/sound/"):-len(".wav")]
                 if key in hub.wavs:  # only words in the vocabulary; never a file path
@@ -163,16 +180,31 @@ def make_handler(hub: Hub):
 
 
 class Server:
+    """The web server. The port is only taken when start() is called. If another conversation already
+    has it, start() stops with one plain sentence instead of a traceback."""
+
     def __init__(self, hub: Hub, host: str = "127.0.0.1", port: int = 8765):
-        self.httpd = ThreadingHTTPServer((host, port), make_handler(hub))
-        self.httpd.daemon_threads = True
-        self.host, self.port = host, self.httpd.server_address[1]
-        self._thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self._hub, self.host, self.port = hub, host, port
+        self.httpd = None
+        self._thread = None
 
     def start(self) -> "Server":
+        try:
+            self.httpd = ThreadingHTTPServer((self.host, self.port), make_handler(self._hub))
+        except OSError as e:
+            if e.errno == errno.EADDRINUSE:
+                raise SystemExit(f"Port {self.port} is already in use. Is another conversation still running? "
+                                 "Close it, or start again with --http-port to choose another port.")
+            raise SystemExit(f"The web pages could not start on {self.host}, port {self.port} ({e.strerror or e}). "
+                             "Check --host and --http-port, then try again.")
+        self.httpd.daemon_threads = True
+        self.port = self.httpd.server_address[1]
+        self._thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self._thread.start()
         return self
 
     def stop(self) -> None:
+        if self.httpd is None:
+            return
         self.httpd.shutdown()
         self.httpd.server_close()

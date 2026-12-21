@@ -82,24 +82,30 @@ def build_root(offer_words: tuple, choice: tuple, name: str = "the animal", watc
 
 
 def judge_menu(name: str) -> Menu:
-    """Watch mode: you report where the animal went. You are not told which word was where."""
-    return Menu(f"Watch {name}. When it has clearly gone to a side, or clearly not, look at the matching box.", [
-        Item("Went LEFT", ("judge", "left")),
-        Item("Went RIGHT", ("judge", "right")),
+    """Watch mode: you report where the animal went. You are not told which word was where.
+
+    LEFT and RIGHT are the watcher's own left and right, as they face the tank."""
+    return Menu(f"Watch {name}. LEFT and RIGHT are your own left and right, as you face the tank. "
+                "When it has clearly gone to a side, or clearly not, look at the matching box.", [
+        Item("Went to your LEFT", ("judge", "left")),
+        Item("Went to your RIGHT", ("judge", "right")),
         Item("Stayed away", ("judge", None)),
         Item("Not sure (skip this one)", ("judge", "void")),
     ])
 
 
-def reply_menu(word: str, choice: tuple, name: str, offer: str | None = None) -> Menu:
-    """Shown when the animal starts the exchange by using a word on its own."""
+def reply_menu(word: str | None, choice: tuple, name: str, offer: str | None = None) -> Menu:
+    """Shown when the animal starts the exchange by using a word on its own. word=None means a visit
+    (it came over to a side or station, with no word)."""
     a, b = choice
-    if word not in GIVABLE:
+    if word is None or word not in GIVABLE:
         # HELLO, YES, NO... or simply coming over to a station: there is nothing to hand
         # over, so the natural reply is a greeting or a question.
         ask = (Item(f"Ask: {ask_text(offer)}", ("offer", offer)) if offer
                else Item("(empty)", ("ignore",)))
-        return Menu(f"{name} said {WORD_BY_KEY[word].label}. Your reply?", [
+        title = (f"{name} came over on its own. Your reply?" if word is None
+                 else f"{name} said {WORD_BY_KEY[word].label}. Your reply?")
+        return Menu(title, [
             Item("Hello, I'm here.", ("say", "hello")),
             ask,
             Item(f"Ask: {_label(a).lower()} or {_label(b).lower()}?", ("choice", a, b)),

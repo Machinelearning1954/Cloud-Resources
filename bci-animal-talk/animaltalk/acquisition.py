@@ -7,6 +7,14 @@ import numpy as np
 from .config import CYTON_EEG_CHANNELS, CYTON_SAMPLING_RATE
 
 
+class HeadsetError(RuntimeError):
+    """The headset cannot be opened, or it has stopped sending data. The message is plain English."""
+
+
+NO_DATA_HELP = ("The headset stopped sending data. Check it is switched on, the electrodes are touching "
+                "your head, and the USB dongle is plugged in.")
+
+
 class CytonStream:
     """OpenBCI Cyton (8 channels, 250 Hz) through BrainFlow. Data is in microvolts."""
 
@@ -15,6 +23,7 @@ class CytonStream:
 
         params = BrainFlowInputParams()
         params.serial_port = serial_port
+        self.port = serial_port
         # board_id is only overridden by tests, which use BrainFlow's built-in fake board.
         self.board_id = BoardIds.CYTON_BOARD.value if board_id is None else board_id
         self.board = BoardShim(self.board_id, params)
@@ -22,23 +31,41 @@ class CytonStream:
         self.fs = BoardShim.get_sampling_rate(self.board_id)
 
     def __enter__(self):
-        self.board.prepare_session()
-        self.board.start_stream()
+        from brainflow.exit_codes import BrainFlowError
+
+        try:
+            self.board.prepare_session()
+            try:
+                self.board.start_stream()
+            except BrainFlowError:
+                self.board.release_session()
+                raise
+        except BrainFlowError as e:
+            raise HeadsetError(
+                f"Could not open the headset on {self.port}. Check the Cyton is switched on, the USB dongle is "
+                "plugged in, and the port name is right (for example /dev/ttyUSB0, or COM3 on Windows)."
+            ) from e
         return self
 
     def __exit__(self, *exc):
         self.board.stop_stream()
         self.board.release_session()
 
-    def read(self, seconds: float) -> np.ndarray:
+    def read(self, seconds: float, timeout: float | None = None) -> np.ndarray:
         """The NEXT `seconds` of brain signal, starting now.
 
         Anything already waiting in the buffer is thrown away first, so every
         reading is fresh. Two readings in a row never share any data, which is
-        what makes "hold your gaze for two readings" a real confirmation."""
+        what makes "hold your gaze for two readings" a real confirmation.
+
+        If the data does not arrive within `timeout` seconds (default: three times the reading plus
+        5 seconds), raises HeadsetError instead of waiting forever."""
         n = int(seconds * self.fs)
+        limit = time.monotonic() + (timeout if timeout is not None else 3 * seconds + 5.0)
         self.board.get_board_data()
         while self.board.get_board_data_count() < n:
+            if time.monotonic() > limit:
+                raise HeadsetError(NO_DATA_HELP)
             time.sleep(0.02)
         data = self.board.get_board_data(n)
         return data[self.eeg_channels, :][:, :n]

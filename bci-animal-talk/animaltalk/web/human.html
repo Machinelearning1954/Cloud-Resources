@@ -7,24 +7,31 @@
 <style>
   html, body { height: 100%; }
   body { margin: 0; background: #000; color: #fff; font: 600 22px system-ui, sans-serif; display: flex; flex-direction: column; }
-  header { padding: 10px 16px 0; }
+  header { padding: 10px 16px 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
   #title { font-size: 24px; }
   #hint { font-weight: 400; font-size: 16px; color: #9aa0a6; min-height: 22px; }
+  #stop { flex: none; font: 600 18px system-ui, sans-serif; padding: 10px 18px; border-radius: 10px; border: 0;
+          background: #fff; color: #000; cursor: pointer; }
   .grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 5vmin; padding: 4vmin 6vmin; box-sizing: border-box; min-height: 0; }
   .tile { display: flex; align-items: center; justify-content: center; text-align: center; border-radius: 12px;
-          padding: 16px; color: #000; background: #777; text-shadow: 0 0 6px #fff; font-size: clamp(18px, 3.2vmin, 34px); border: 0; font-weight: 600; font-family: inherit; }
+          padding: 16px; color: #000; background: #444; text-shadow: 0 0 6px #fff; font-size: clamp(18px, 3.2vmin, 34px); border: 0; font-weight: 600; font-family: inherit; }
   .tile.click { cursor: pointer; }
   #log { font: 400 15px ui-monospace, Menlo, monospace; color: #c8ccd0; padding: 8px 16px 12px; max-height: 24vh; overflow: hidden;
          display: flex; flex-direction: column; justify-content: flex-end; white-space: pre-wrap; }
   #log div:last-child { color: #fff; }
   #wait { position: fixed; inset: 0; background: #000c; display: none; align-items: center; justify-content: center; text-align: center; padding: 8vmin; font-size: 30px; }
   #gate { position: fixed; inset: 0; background: #111; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 8vmin; gap: 20px; }
-  #gate p { font-weight: 400; max-width: 34em; margin: 0; }
-  #gate button { font: 600 24px system-ui, sans-serif; padding: 14px 36px; border-radius: 10px; border: 0; background: #fff; color: #000; cursor: pointer; }
+  #gate p, #note p { font-weight: 400; max-width: 34em; margin: 0; }
+  #gate button, #note button { font: 600 24px system-ui, sans-serif; padding: 14px 36px; border-radius: 10px; border: 0; background: #fff; color: #000; cursor: pointer; }
+  #note { position: fixed; inset: 0; z-index: 5; background: #111; display: none; flex-direction: column; align-items: center; justify-content: center;
+          text-align: center; padding: 8vmin; gap: 20px; font-size: 26px; }
 </style>
 </head>
 <body>
-<header><div id="title">Connecting…</div><div id="hint"></div></header>
+<header>
+  <div><div id="title">Connecting…</div><div id="hint"></div></div>
+  <button id="stop" style="display: none">Stop flashing</button>
+</header>
 <div class="grid" id="grid"></div>
 <div id="log"></div>
 <div id="wait"></div>
@@ -35,9 +42,18 @@
   <p>Sit about an arm's length away, make this window full screen, and look steadily at the box you want.</p>
   <button id="start">Start</button>
 </div>
+<div id="note">
+  <p id="note-text"></p>
+  <button id="restart">Start again</button>
+</div>
 <script>
   const grid = document.getElementById("grid");
+  const LOST = "Lost contact with the program, so the flashing has stopped. You can close this page.";
+  const BACK = "The program is running again. Press Start again when you are ready.";
+  const OFF = "The flashing is off. The program is still running. Press Start again when you are ready.";
   let freqs = [], tiles = [], seq = -1, running = false, paused = false, clickable = false;
+  let started = false;   // the person has pressed Start at least once
+  let lost = false;      // the last check of the program failed
 
   function build(n) {
     grid.textContent = "";
@@ -54,9 +70,38 @@
     }
   }
 
+  // Stops the flashing and shows one plain message over the boxes.
+  // restart: whether the person may press Start again from here.
+  function stopFlashing(text, restart) {
+    running = false;
+    document.getElementById("stop").style.display = "none";
+    document.getElementById("note-text").textContent = text;
+    document.getElementById("restart").style.display = restart ? "" : "none";
+    document.getElementById("note").style.display = "flex";
+  }
+
+  function startFlashing() {
+    running = true;
+    started = true;
+    document.getElementById("gate").style.display = "none";
+    document.getElementById("note").style.display = "none";
+    document.getElementById("stop").style.display = "";
+  }
+
   async function poll() {
+    let s = null;
     try {
-      const s = await (await fetch("/state", {cache: "no-store"})).json();
+      const r = await fetch("/state", {cache: "no-store"});
+      if (r.ok) s = await r.json();
+    } catch (e) { s = null; }
+    if (!s) {
+      if (!lost) { lost = true; stopFlashing(LOST, false); }
+    } else {
+      if (lost) {
+        lost = false;
+        if (started) stopFlashing(BACK, true);
+        else document.getElementById("note").style.display = "none";
+      }
       if (s.seq !== seq) {
         seq = s.seq;
         if (tiles.length !== s.freqs.length) build(s.freqs.length);
@@ -73,27 +118,23 @@
         w.style.display = paused ? "flex" : "none";
         w.textContent = s.waiting;
       }
-    } catch (e) {
-      document.getElementById("title").textContent = "Lost contact with the program. Is `converse` still running?";
     }
     setTimeout(poll, 300);
   }
 
   // Brightness follows a sine wave of real time, so the flicker rate is right on any screen (60, 120, 144 Hz...).
+  // When the flashing is off, every box is a plain dark grey.
   function tick(now) {
-    if (running) {
-      tiles.forEach((d, i) => {
-        const v = paused ? 110 : Math.round(255 * (0.5 + 0.5 * Math.sin(2 * Math.PI * freqs[i] * now / 1000)));
-        d.style.background = `rgb(${v},${v},${v})`;
-      });
-    }
+    tiles.forEach((d, i) => {
+      const v = !running ? 68 : paused ? 110 : Math.round(255 * (0.5 + 0.5 * Math.sin(2 * Math.PI * freqs[i] * now / 1000)));
+      d.style.background = `rgb(${v},${v},${v})`;
+    });
     requestAnimationFrame(tick);
   }
 
-  document.getElementById("start").addEventListener("click", () => {
-    document.getElementById("gate").style.display = "none";
-    running = true;
-  });
+  document.getElementById("start").addEventListener("click", startFlashing);
+  document.getElementById("restart").addEventListener("click", startFlashing);
+  document.getElementById("stop").addEventListener("click", () => stopFlashing(OFF, true));
   poll();
   requestAnimationFrame(tick);
 </script>

@@ -60,8 +60,8 @@ SNAPPING_TURTLE = Species(
         "high": "The turtle is very active, making sounds or moving a lot.",
     },
     group="reptile",
-    sources=("No measured range for snapping turtles was found. Cues follow the closest measured "
-             "relative, the red-eared slider turtle (68-840 Hz): Heffner & Heffner (2007), "
+    sources=("No measured range for snapping turtles was found. The cues use 50-1000 Hz, which is "
+             "wider than the closest measured relative, the red-eared slider turtle (68-840 Hz): Heffner & Heffner (2007), "
              "https://www.academia.edu/36358094/Hearing_Ranges_of_Laboratory_Animals",),
 )
 

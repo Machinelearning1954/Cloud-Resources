@@ -9,14 +9,20 @@
   body { margin: 0; background: #000; color: #000; font: 800 5vmin system-ui, sans-serif; overflow: hidden;
          touch-action: manipulation; user-select: none; -webkit-user-select: none; }
   #board { height: 100%; display: grid; gap: 3vmin; padding: 3vmin; box-sizing: border-box; }
-  .tile { border: 0; border-radius: 4vmin; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  .tile { position: relative; border: 0; border-radius: 4vmin; display: flex; flex-direction: column; align-items: center; justify-content: center;
           gap: 1vmin; font: inherit; color: #000; transition: transform .08s, filter .08s; }
   .tile .sym { font-size: 16vmin; line-height: 1; }
   .tile.hit { transform: scale(.94); filter: brightness(1.6); }
+  .tile .mark { display: none; position: absolute; top: 2vmin; left: 50%; transform: translateX(-50%); white-space: nowrap;
+                background: #000; color: #fff; font: 700 3.2vmin system-ui, sans-serif; padding: .6vmin 2.4vmin; border-radius: 2vmin; }
+  .tile.dropped .mark { display: block; }
   #gate { position: fixed; inset: 0; background: #111; color: #fff; display: flex; flex-direction: column; align-items: center;
           justify-content: center; text-align: center; gap: 20px; padding: 8vmin; font: 600 22px system-ui, sans-serif; }
   #gate p { font-weight: 400; max-width: 34em; margin: 0; }
   #gate button { font: 600 24px system-ui, sans-serif; padding: 14px 36px; border-radius: 10px; border: 0; background: #fff; color: #000; }
+  #offline { position: fixed; inset: 0; z-index: 5; background: #222; color: #fff; display: none; flex-direction: column; align-items: center;
+             justify-content: center; text-align: center; gap: 2vmin; padding: 8vmin; font: 700 6vmin system-ui, sans-serif; }
+  #offline p { font: 400 3.2vmin system-ui, sans-serif; margin: 0; max-width: 30em; }
 </style>
 </head>
 <body>
@@ -28,10 +34,17 @@
   <p>Keep the volume low, and make sure the tablet is fixed down and safe to paw, peck or nose.</p>
   <button id="start">Start</button>
 </div>
+<div id="offline">
+  <div>Not connected</div>
+  <p>The program is not running, or this tablet cannot reach it. Ask the person running it to check.
+     This page carries on by itself once it is connected again.</p>
+</div>
 <script>
   const board = document.getElementById("board");
-  const DEBOUNCE_MS = 1200;   // one press = one word, even from an excited paw
-  let ctx = null, buffers = {}, seq = -1, lastSound = null, lastPress = 0, shown = "", order = [], pageAudio = true;
+  const DEBOUNCE_MS = 1200;   // one tile: at most one press per 1.2 seconds, even from an excited paw. Each tile has its own timer.
+  let ctx = null, buffers = {}, seq = -1, lastSound = null, lastPress = {}, shown = "", order = [], pageAudio = true;
+  let touchable = false;      // false in watch mode: the tiles are only shown there, not for touching
+  let online = true;          // false while the program cannot be reached
 
   async function load(word) {
     if (!ctx || buffers[word]) return buffers[word];
@@ -58,13 +71,49 @@
     src.start();
   }
 
-  function press(word, el) {
+  // A short note on the tile, so a tap that did not count is never silent.
+  function mark(el, text) {
+    if (!el) return;
+    el.querySelector(".mark").textContent = text;
+    el.classList.add("dropped");
+    clearTimeout(el._unmark);
+    el._unmark = setTimeout(() => el.classList.remove("dropped"), 1200);
+  }
+
+  // The animal touched a tile. The tile flashes straight away, but the word is only said once the program has
+  // recorded the press, so a press that is not recorded makes no sound.
+  function tapped(word, el) {
     const now = performance.now();
-    if (now - lastPress < DEBOUNCE_MS) return;
-    lastPress = now;
+    if (now - (lastPress[word] ?? -Infinity) < DEBOUNCE_MS) {
+      console.info(`Tap on ${word} not sent: the same tile was pressed again within ${DEBOUNCE_MS / 1000} seconds.`);
+      mark(el, "not sent");
+      return;
+    }
+    lastPress[word] = now;
     if (el) { el.classList.add("hit"); setTimeout(() => el.classList.remove("hit"), 250); }
-    play(word, "both");   // the tile says its own word: the same sound the person uses for it
-    fetch("/press", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({word})});
+    fetch("/press", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({word})})
+      .then(r => {
+        if (!r.ok) {
+          console.info(`Tap on ${word} not sent: the program did not take it.`);
+          delete lastPress[word];
+          mark(el, "not sent");
+          return;
+        }
+        setOnline(true);
+        if (pageAudio) play(word, "both");  // the tile says its own word: the same sound the person uses for it
+      })
+      .catch(() => {
+        console.info(`Tap on ${word} not sent: no connection to the program.`);
+        delete lastPress[word];
+        setOnline(false);
+      });
+  }
+
+  // Shows the plain 'not connected' message while the program cannot be reached. It clears by itself.
+  function setOnline(ok) {
+    if (ok === online) return;
+    online = ok;
+    document.getElementById("offline").style.display = ok ? "none" : "flex";
   }
 
   function brightness(hex) {
@@ -90,8 +139,9 @@
       b.style.color = brightness(t.color) < 0.25 ? "#fff" : "#000";  // keep the shape visible on dark tiles
       const sym = document.createElement("div"); sym.className = "sym"; sym.textContent = t.symbol;
       const lab = document.createElement("div"); lab.textContent = t.label;
-      b.append(sym, lab);
-      b.addEventListener("pointerdown", e => { e.preventDefault(); press(t.key, b); });
+      const mk = document.createElement("div"); mk.className = "mark";
+      b.append(sym, lab, mk);
+      b.addEventListener("pointerdown", e => { e.preventDefault(); if (touchable) tapped(t.key, b); });
       board.appendChild(b);
       load(t.key);
     });
@@ -99,8 +149,12 @@
 
   async function poll() {
     try {
-      const s = await (await fetch("/state", {cache: "no-store"})).json();
+      const r = await fetch("/animal-state", {cache: "no-store"});
+      if (!r.ok) throw new Error(`status ${r.status}`);
+      const s = await r.json();
+      setOnline(true);
       pageAudio = s.page_audio;
+      touchable = s.touchable;
       if (lastSound === null) lastSound = s.sounds.length ? s.sounds[s.sounds.length - 1].n : 0;  // don't replay old sounds
       if (s.seq !== seq) {
         seq = s.seq;
@@ -112,7 +166,9 @@
           if (snd.n > lastSound) { lastSound = snd.n; if (pageAudio && ctx) await playAndWait(snd); }
         }
       }
-    } catch (e) { /* keep trying */ }
+    } catch (e) {
+      setOnline(false);   // keep trying
+    }
     setTimeout(poll, 250);
   }
 
@@ -127,7 +183,7 @@
 
   document.addEventListener("keydown", e => {
     const i = "123456789".indexOf(e.key);
-    if (i >= 0 && order[i]) press(order[i].key, board.children[i]);
+    if (i >= 0 && touchable && order[i]) tapped(order[i].key, board.children[i]);
   });
 
   document.getElementById("start").addEventListener("click", async () => {
