@@ -1310,16 +1310,21 @@ def test_loudness_is_read_the_same_way_for_takes_and_films(tmp_path, ffmpeg):
     stats = movie.measure(ffmpeg, str(tone))
     assert abs(stats["input_i"] - loudness(ffmpeg, tone)[0]) < 0.5       # the same answer as ffmpeg's own meter
     assert abs(stats["input_tp"] - (-6.0)) < 0.3                         # half scale is 6 dB under full scale
-    second = movie.level_filter(movie.measure(ffmpeg, str(tone), "loudnorm=I=-16.0:TP=-1.5:LRA=11:print_format=json"), -16.0)
-    assert second.startswith("loudnorm=I=-16.0:TP=-1.5:LRA=11.00:") and f"measured_I={stats['input_i']:.2f}:" in second
-    assert second.endswith(":linear=true:print_format=json")
-    assert "LRA=14.20:" in movie.level_filter({"input_i": -20.0, "input_tp": -3.0, "input_lra": 14.2, "input_thresh": -30.0,
-                                              "target_offset": 0.1}, -16.0)      # a wide film keeps its range
+    # Levelling is one gain for the whole film, then a limiter. Turning down is never held back.
+    assert movie.level_gain({"input_i": -10.0, "input_tp": -1.0}, -16.0) == -6.0
+    assert movie.level_gain({"input_i": -20.0, "input_tp": -9.0}, -16.0) == 4.0          # room to spare: all the way up
+    # Turning up stops where the loudest moment would go more than MAX_SHAVE into the limiter...
+    assert movie.level_gain({"input_i": -30.0, "input_tp": -3.0}, -14.0) == movie.LIMIT_DB + movie.MAX_SHAVE + 3.0
+    # ...and never passes MAX_GAIN, so faint hiss is not made into the film's sound.
+    assert movie.level_gain({"input_i": -54.0, "input_tp": -49.0}, -14.0) == movie.MAX_GAIN
+    assert movie.level_filter({"input_i": -20.0, "input_tp": -9.0}, -16.0) == "volume=4.00dB,alimiter=limit=0.7943:level=false"
+    assert movie.limiter(ffmpeg, -2.0).startswith("alimiter=limit=0.7943:level=false")
     # Silence has no loudness. loudnorm prints -inf for it, which is not a number a take can carry.
     hush = tmp_path / "hush.wav"
     hush.write_bytes(tone_wav(seconds=3.0, level=0.0).read())
     quiet = movie.measure(ffmpeg, str(hush))
     assert "input_i" not in quiet and "input_tp" not in quiet and movie.level_filter(quiet, -16.0) is None
+    assert movie.level_gain(quiet, -16.0) is None
     mastered = movie.master(ffmpeg, str(hush), str(tmp_path / "mastered.wav"), "music")
     assert mastered["lufs"] is None and mastered["lufs_before"] is None
     json.dumps(mastered, allow_nan=False)                                # it can be stored and sent as JSON
@@ -1698,3 +1703,254 @@ def test_transitions_keep_a_film_on_the_beat(client, ffmpeg):
     assert near(cut_frames[47], (255, 0, 0)) and near(cut_frames[48], (0, 0, 255))
     assert near(soft_frames[48], (128, 0, 128), by=30)           # the middle of the crossfade sits on the beat, at 2.0 s
     assert near(soft_frames[40], (255, 0, 0)) and near(soft_frames[56], (0, 0, 255))
+
+
+# ---------- Faults a review found in the sound finish ----------
+
+def bar_levels(ffmpeg, path, seconds=1.0):
+    """The level of each stretch of a film's sound, in dB below full scale."""
+    import math
+    from array import array
+
+    raw = subprocess.run([ffmpeg, "-v", "error", "-i", str(path), "-ac", "1", "-ar", "48000", "-f", "s16le", "-"],
+                         capture_output=True, check=True).stdout
+    sound = array("h")
+    sound.frombytes(raw[: len(raw) // 2 * 2])
+    size = int(seconds * 48000)
+    return [20 * math.log10(max(1e-9, (sum(v * v for v in sound[i:i + size]) / size) ** 0.5 / 32768))
+            for i in range(0, len(sound) - size + 1, size)], len(sound) / 48000
+
+
+def test_a_levelled_film_keeps_all_of_its_sound(client, ffmpeg):
+    # 128 frames, 5.333 s: a length that is not a whole number of tenths of a second, with a beat as its sound.
+    beat = client.post("/api/beat", json={"style": "boom-bap", "bpm": 90, "bars": 8, "seed": 1}).get_json()
+    a, b = coloured(client, "red"), coloured(client, "blue")
+    body = dict(clips=[a, b], music=beat["id"], beat_sync=True)
+    plain, plain_path = cut_film(client, **body, loudness="off")
+    level, level_path = cut_film(client, **body, loudness="auto")
+    frames = len(frame_colours(ffmpeg, level_path))
+    assert frames == len(frame_colours(ffmpeg, plain_path)) == 128
+    for path in (plain_path, level_path):
+        assert abs(bar_levels(ffmpeg, path)[1] - frames / 24) < 0.03          # the sound is as long as the picture
+    assert abs(level["lufs"] - (-14.0)) <= 1.5 and level["true_peak"] <= -1.0
+
+
+def test_levelling_turns_the_whole_film_up_by_one_amount(client, src, ffmpeg):
+    # Twelve seconds of music, five of a quiet speech-like voice over ducked music, then music again.
+    # The film has to come up by several dB, which a beat's peaks do not allow without a limiter.
+    # Levelled, every stretch must gain the same: the music after the voice as much as the music before it.
+    talk = made_by_ffmpeg(ffmpeg, src / "talk.wav", "-f", "lavfi", "-i", "anoisesrc=color=pink:d=5:r=48000:seed=7", "-af",
+                          "highpass=f=700:p=2,highpass=f=700:p=2,lowpass=f=3000,"
+                          "volume='if(between(t,1.9,3.1),0,2.5*(0.55+0.45*sin(2*PI*4*t)))':eval=frame", "-c:a", "pcm_s16le")
+    voice = send(client, "audio", talk, "talk.wav", speech="1").get_json()
+    beat = client.post("/api/beat", json={"style": "trap", "bars": 16, "seed": 1}).get_json()
+    red, blue = coloured(client, "red"), coloured(client, "blue")
+    body = dict(clips=[{"id": red, "hold": 15}, {"id": blue, "hold": 15}], music=beat["id"], voice=voice["id"],
+                voice_start=12, duck=0.5, music_volume=0.35)
+    plain, plain_path = cut_film(client, **body, loudness="off")
+    level, level_path = cut_film(client, **body, loudness="auto")
+    before, after = bar_levels(ffmpeg, plain_path, 2.0)[0], bar_levels(ffmpeg, level_path, 2.0)[0]
+    gains = [b - a for a, b in zip(before, after)]
+    assert len(gains) == 15 and gains[0] > 1.0, gains                # the film did have to come up
+    music_only = gains[:6] + gains[9:]                               # the voice is heard from 12 s to 17 s
+    assert max(music_only) - min(music_only) <= 0.5, gains           # the music comes back exactly as loud as it left
+    for under_the_voice in gains[6:9]:                               # the limiter may hold the loudest stretch a little
+        assert gains[0] - 2.0 <= under_the_voice <= gains[0] + 0.2, gains
+    assert level["true_peak"] <= -1.0 and level["lufs"] <= -15.0     # under its ceiling, and not past its target
+
+
+def test_levelling_does_not_turn_room_noise_into_the_soundtrack(client, src, ffmpeg):
+    hiss = made_by_ffmpeg(ffmpeg, src / "room.mkv", "-f", "lavfi", "-i", "color=c=red:s=64x48:r=24:d=6",
+                          "-f", "lavfi", "-i", "anoisesrc=d=6:a=0.002:c=white", "-c:v", "ffv1", "-c:a", "pcm_s16le")
+    clip = send(client, "video", hiss, "room.mkv").get_json()
+    plain, plain_path = cut_film(client, clips=[clip["id"]], loudness="off")
+    level, level_path = cut_film(client, clips=[clip["id"]], loudness="auto")
+    quiet, loud = loudness(ffmpeg, plain_path)[0], loudness(ffmpeg, level_path)[0]
+    assert quiet < -45 and abs((loud - quiet) - 20) < 1.5            # turned up by 20 dB and no more
+    assert loud < -25 and "very quiet" in level["note"]              # and the film says so
+
+
+def test_a_number_too_large_to_hold_is_refused_not_a_crash(client, ffmpeg):
+    red = coloured(client, "red")
+    huge = int("9" * 400)                                            # a whole number no float can hold
+    for key in ("duck", "fade_in", "fade_out", "voice_start", "film_fade_in", "film_fade_out", "music_volume",
+                "still_seconds", "transition_seconds"):
+        res = client.post("/api/movie", json={"clips": [red], "transition": "fade", key: huge})
+        assert res.status_code == 400 and res.get_json()["error"], key
+    for key in ("hold", "start", "length", "transition_seconds"):
+        res = client.post("/api/movie", json={"clips": [{"id": red, "transition": "fade", key: huge}]})
+        assert res.status_code == 400 and res.get_json()["error"], key
+
+
+# ---------- Faults a review found in the picture finish ----------
+
+def shown(ffmpeg, path, at=0.5):
+    """The colour in the middle of one frame of a film, read with the BT.709 matrix every film is tagged with.
+
+    A small crop is converted at its own size. Shrinking a whole frame to one pixel makes ffmpeg
+    scale in two steps and forget the matrix it was told, which is why frame_colours() is only good
+    to about 20 in 255.
+    """
+    raw = subprocess.run([ffmpeg, "-v", "error", "-ss", str(at), "-i", str(path), "-frames:v", "1",
+                          "-vf", "crop=8:8,scale=in_color_matrix=bt709,format=rgb24", "-f", "rawvideo", "-"],
+                         capture_output=True, check=True).stdout
+    return tuple(raw[:3])
+
+
+def says_bt709(ffmpeg, path):
+    told = subprocess.run([ffmpeg, "-hide_banner", "-i", str(path)], capture_output=True, text=True).stderr
+    return any(": Video: " in line and "bt709" in line for line in told.splitlines())
+
+
+def png_parts(data):
+    """The names of a PNG's chunks, and the colour of its middle pixel."""
+    import struct
+
+    from PIL import Image
+
+    names, at = [], 8
+    while at < len(data):
+        size, kind = struct.unpack(">I4s", data[at:at + 8])
+        names.append(kind.decode())
+        at += 12 + size
+    with Image.open(io.BytesIO(data)) as img:
+        img = img.convert("RGB")
+        return names, img.getpixel((img.width // 2, img.height // 2))
+
+
+def flat_footage(ffmpeg, path, size, matrix, tagged):
+    """Two seconds of one flat red, stored with the given colour matrix, and saying so or not."""
+    tags = ["-colorspace", matrix, "-color_primaries", matrix, "-color_trc", matrix, "-color_range", "tv"] if tagged else []
+    return made_by_ffmpeg(ffmpeg, path, "-f", "lavfi", "-i", f"color=c=0xC81E1E:s={size}:r=24:d=2,format=rgb24",
+                          "-vf", f"scale=out_color_matrix={matrix}:out_range=tv,format=yuv420p", "-c:v", "libx264", *tags)
+
+
+RED = (200, 30, 30)
+
+
+@pytest.mark.parametrize("size, matrix, tagged", [
+    ("1280x720", "bt709", True),       # phone and camera footage
+    ("1280x720", "bt709", False),      # says nothing: a browser reads it as BT.709 at this size
+    ("640x360", "bt601", False),       # says nothing: a browser reads it as BT.601 at this size
+    ("640x360", "smpte170m", True),
+])
+def test_a_film_has_the_colours_of_its_footage(client, src, ffmpeg, size, matrix, tagged):
+    clip = send(client, "video", flat_footage(ffmpeg, src / "red.mp4", size, matrix, tagged), "red.mp4").get_json()
+    out = client.application.config["YARDI_OUT"]
+    assert says_bt709(ffmpeg, os.path.join(out, clip["file"]))
+    assert near(shown(ffmpeg, os.path.join(out, clip["file"])), RED, by=6)       # the studio's copy
+    same = add_cube(client, cube_text(lambda r, g, b: (r, g, b)), "same.cube").get_json()["id"]
+    for extra in ({}, {"look": same}):                                           # a table that changes nothing changes nothing
+        film, path = cut_film(client, clips=[clip["id"]], **extra)
+        assert says_bt709(ffmpeg, path) and near(shown(ffmpeg, path), RED, by=8), extra
+    # Blended with a still, which is where a film's matrix used to be decided by whatever came first.
+    film, path = cut_film(client, clips=[coloured(client, RED), clip["id"]], transition="fade", transition_seconds=0.5)
+    assert near(shown(ffmpeg, path, 0.3), RED, by=6) and near(shown(ffmpeg, path, 3.5), RED, by=6)
+    # The preview and the frame Continue takes are PNGs that say nothing about colour, so a browser shows them as it shows the take.
+    names, colour = png_parts(client.get(f"/api/jobs/{clip['id']}/look-preview?look=none").data)
+    assert not {"cICP", "gAMA", "cHRM", "iCCP", "sRGB"} & set(names) and near(colour, RED, by=6)
+    last = client.post(f"/api/jobs/{clip['id']}/last-frame").get_json()
+    with open(os.path.join(out, last["file"]), "rb") as f:
+        names, colour = png_parts(f.read())
+    assert not {"cICP", "gAMA", "cHRM", "iCCP", "sRGB"} & set(names) and near(colour, RED, by=6)
+
+
+def test_a_still_keeps_its_colours_under_every_look_that_should_keep_them(client, ffmpeg):
+    still = coloured(client, RED, size=(1280, 720))
+    same = add_cube(client, cube_text(lambda r, g, b: (r, g, b)), "same.cube").get_json()["id"]
+    for look in ("none", same):
+        film, path = cut_film(client, clips=[still], look=look)
+        assert says_bt709(ffmpeg, path) and near(shown(ffmpeg, path), RED, by=6), look
+    # The preview is what the film will be, for a look worked out in red, green and blue and for one worked out on brightness.
+    for look in ("contrast", "mono", "rich"):
+        film, path = cut_film(client, clips=[still], look=look)
+        preview = png_parts(client.get(f"/api/jobs/{still}/look-preview?look={look}").data)[1]
+        assert near(shown(ffmpeg, path), preview, by=8), look
+    grey = shown(ffmpeg, cut_film(client, clips=[still], look="mono")[1])
+    assert max(grey) - min(grey) <= 6 and 50 <= grey[0] <= 80        # BT.709 brightness of this red is about 64, not BT.601's 81
+
+
+@pytest.mark.parametrize("style, bpm", [("smooth-melodic", 84), ("afrobeats", 104), ("lo-fi", 78), ("house", 124)])
+def test_cuts_and_transitions_land_on_the_beat_at_any_tempo(client, ffmpeg, style, bpm):
+    # At 84, 104 and 78 beats a minute a beat is not a whole number of frames, and the cuts used to slide.
+    beat = client.post("/api/beat", json={"style": style, "bpm": bpm, "bars": 16, "seed": 3}).get_json()
+    red, blue = coloured(client, "red"), coloured(client, "blue")
+    clips = [red if i % 2 == 0 else blue for i in range(12)]
+    body = dict(clips=clips, music=beat["id"], beat_sync=True)
+    plain, plain_path = cut_film(client, **body)
+    soft, soft_path = cut_film(client, **body, transition="fade", transition_seconds=0.5)
+    cut_frames, soft_frames = frame_colours(ffmpeg, plain_path), frame_colours(ffmpeg, soft_path)
+    assert len(cut_frames) == len(soft_frames)                       # a transition does not change the film's length
+    beats = max(2, round(3 / (60 / bpm)))                            # how many beats each still is held for
+    changes = [i for i in range(1, len(cut_frames)) if (cut_frames[i][0] > 128) != (cut_frames[i - 1][0] > 128)]
+    assert len(changes) == 11
+    for n, frame in enumerate(changes, start=1):
+        wanted = n * beats * 60 / bpm * 24
+        assert abs(frame - wanted) <= 0.51, (n, frame, wanted)        # every cut on the frame nearest its beat, first to last
+        middle = soft_frames[frame]                                  # and that frame is the middle of the crossfade
+        assert 90 <= middle[0] <= 165 and 90 <= middle[2] <= 165, (n, frame, middle)
+
+
+def test_a_clip_started_past_its_end_is_refused_in_plain_words(client, src, ffmpeg):
+    clip = send(client, "video", flat_footage(ffmpeg, src / "red.mp4", "320x180", "bt601", False), "red.mp4").get_json()
+    red = coloured(client, "red")
+    res = client.post("/api/movie", json={"clips": [red, {"id": clip["id"], "start": 50}, red]})
+    assert res.status_code == 400 and "2 seconds long" in res.get_json()["error"] and "ffmpeg" not in res.get_json()["error"]
+    film, path = cut_film(client, clips=[red, {"id": clip["id"], "start": 1}, red])      # a start inside the clip still works
+    assert frame_count(ffmpeg, path) == 72 + 24 + 72
+
+
+def test_a_colour_file_with_a_stray_byte_in_its_comments_is_read(client):
+    rows = cube_text(lambda r, g, b: (r, g, b)).encode()
+    stray = b'# Copyright \xa9 2015 A Film Lab\nTITLE "Print stock \x99"\n' + rows       # saved by Windows, not as UTF-8
+    res = client.post("/api/looks", data={"cube": (io.BytesIO(stray), "print.cube")}, content_type="multipart/form-data")
+    assert res.status_code == 201 and res.get_json()["name"] == "print"
+    assert res.get_json()["id"] in [look["id"] for look in client.get("/api/looks").get_json()["looks"]]
+    bad = client.post("/api/looks", data={"cube": (io.BytesIO(b"LUT_3D_SIZE 2\n0 0 \xff\n" * 8), "bad.cube")},
+                      content_type="multipart/form-data")
+    assert bad.status_code == 400                                    # a stray byte among the numbers is still not a table
+
+
+def test_removing_a_look_does_not_break_a_film_that_is_being_cut(client, ffmpeg, monkeypatch):
+    import movie
+
+    look = add_cube(client, cube_text(lambda r, g, b: (1 - r, 1 - g, 1 - b)), "invert.cube").get_json()["id"]
+    red = coloured(client, "red")
+    real, removed = movie._run, []
+
+    def remove_then_run(ff, args, cwd=None):
+        if not removed:                                              # the look goes as the first clip starts to be written
+            removed.append(client.delete(f"/api/looks/{look}").status_code)
+        return real(ff, args, cwd)
+
+    monkeypatch.setattr(movie, "_run", remove_then_run)
+    film, path = cut_film(client, clips=[red, red], look=look)
+    assert removed == [200] and near(frame_colours(ffmpeg, path)[30], (0, 255, 255))     # cut, and with the look it asked for
+    assert film["look"] == look and film["look_name"] == "invert"     # and its card can still name the look that is gone
+    res = client.post("/api/movie", json={"clips": [red], "look": look})
+    assert res.status_code == 400                                    # the next film cannot ask for it
+
+
+def test_media_serves_takes_and_never_the_studio_records(client):
+    red = coloured(client, "red")
+    take = client.get(f"/api/jobs/{red}").get_json()
+    assert client.get(f"/media/{take['file']}").status_code == 200
+    battle = client.post("/api/battle", json={"kind": "image", "prompt": "a lighthouse"})
+    assert battle.status_code == 202
+    for record in ("library.json", "battles.json", "looks.json", "library.json.tmp", "notes.txt"):
+        assert client.get(f"/media/{record}").status_code == 404, record
+    listed = client.get("/api/jobs").get_json()["jobs"]
+    assert any(j.get("model") is None for j in listed)               # the battle's sides are still hidden where they are meant to be read
+
+
+def test_a_long_film_of_transitions_is_blended_in_batches(client, ffmpeg):
+    import movie
+
+    red, blue = coloured(client, "red"), coloured(client, "blue")
+    clips = [{"id": red if i % 2 == 0 else blue, "hold": 1} for i in range(movie.BATCH + 3)]
+    film, path = cut_film(client, clips=clips, transition="fade", transition_seconds=0.25)
+    frames = frame_colours(ffmpeg, path)
+    assert len(frames) == len(clips) * 24 - (len(clips) - 1) * 6     # every join overlaps by a quarter of a second
+    for n in range(len(clips)):                                      # and every clip is there, in order
+        assert near(frames[n * 18 + 12], (255, 0, 0) if n % 2 == 0 else (0, 0, 255), by=30), n
+    assert abs(bar_levels(ffmpeg, path)[1] - len(frames) / 24) < 0.03

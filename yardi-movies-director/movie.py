@@ -17,7 +17,15 @@ from typing import Callable
 FPS = 24
 MAX_SIDE = 1280
 AUDIO = ["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"]
-VIDEO = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS)]
+# Every picture the studio writes is BT.709 in the limited range, and the file says so. Left unsaid,
+# a still or a graded clip was written with the BT.601 matrix and no tag, and a player then read an
+# HD film as BT.709: reds went orange, and a look that should change nothing changed the picture.
+MATRIX = "out_color_matrix=bt709:out_range=tv"
+# Said on every frame as well, straight after it is converted. ffmpeg 6 converts without noting it on
+# the frame, and the next filter that needs red, green and blue would then read BT.709 numbers as BT.601.
+TAGGED = "format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
+VIDEO = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS),
+         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]
 
 
 def ffmpeg_path() -> str | None:
@@ -55,6 +63,32 @@ def probe(ff: str, path: str) -> tuple[float, bool]:
     match = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", text)
     seconds = int(match[1]) * 3600 + int(match[2]) * 60 + float(match[3]) if match else 0.0
     return seconds, bool(re.search(r"Stream #\S+.*Audio:", text))
+
+
+_MATRIX_NAMES = {"bt709", "smpte170m", "bt470bg", "bt2020nc", "bt2020c", "smpte240m", "fcc", "ycgco", "gbr"}
+
+
+def read_as(ff: str, path: str) -> str:
+    """The scale option that says which colour matrix a video's picture is read with, or "" to leave it to ffmpeg.
+
+    A file that names its matrix is read with it, and ffmpeg does that by itself. A file that names
+    none is read by ffmpeg as BT.601 whatever its size, while a browser reads one 720 lines high or
+    more as BT.709. The reel plays in a browser, so the studio reads such a file the way the reel
+    shows it: otherwise a film would not have the colours of the take it was cut from.
+    Ends with a colon when it says anything, ready to go before the next scale option.
+    """
+    try:
+        text = subprocess.run([ff, "-hide_banner", "-i", path], capture_output=True, encoding="utf-8",
+                              errors="replace", timeout=120).stderr
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    lines = [line for line in re.findall(r"^  Stream #0:\d+.*$", text, re.M) if ": Video: " in line and "(attached pic)" not in line]
+    # After the last "Video:" of the line only ffmpeg's own words follow: the kind of pixels, what it knows of them, the size.
+    found = re.search(r", (\w+)(?:\(([^)]*)\))?, (\d+)x(\d+)(?=[ ,]|$)", lines[0].rsplit(": Video: ", 1)[1]) if lines else None
+    if not found or not found[1].startswith(("yuv", "nv", "p0", "p2", "p4", "uyvy", "yuyv", "yvyu")):
+        return ""                                  # no picture, or one stored as red, green and blue
+    named = any(part.split("/")[0] in _MATRIX_NAMES for part in (found[2] or "").split(", "))
+    return "in_color_matrix=bt709:" if not named and int(found[4]) >= 720 else ""
 
 
 def frame_size(width: int, height: int) -> tuple[int, int]:
@@ -132,11 +166,12 @@ def _card(path: str, width: int, height: int, text: str, small: bool = False) ->
 
 
 # ---------- Sound finish ----------
-# The loudness a finished film is levelled to: the same targets the mastering presets use. loudnorm
-# is asked for -1.5 dBTP, not -1, because the AAC encoder overshoots by a few tenths of a dB (measured
-# here: up to 0.3) and the film as it is stored should stay under -1 dBTP.
+# The loudness a finished film is levelled to: the same targets the mastering presets use.
 FILM_LOUDNESS = {"speech": -16.0, "music": -14.0}
-FILM_PEAK = -1.5
+FILM_PEAK = -1.0          # the true peak a levelled film is kept under, in dBTP, measured on the finished file
+LIMIT_DB = -2.0           # where the limiter holds the samples: the AAC encoder was measured adding up to 0.6 dB on top
+MAX_SHAVE = 6.0           # how far the loudest moments may be pushed into the limiter; further starts to be heard
+MAX_GAIN = 20.0           # a film is never turned up by more than this, so faint room noise is not made into its sound
 # Holds the summed tracks under -1 dBFS before they are measured. level=false matters: left on, the
 # limiter scales its output back up to full scale.
 LIMITER = "alimiter=limit=0.89:level=false"
@@ -184,26 +219,47 @@ def measure(ff: str, path: str, graph: str = "loudnorm=print_format=json") -> di
     return loudness_report(done.stderr)
 
 
-def level_filter(stats: dict, target: float) -> str | None:
-    """The second loudnorm pass, built from what the first pass measured, or None for silence.
+_compensates: dict[str, bool] = {}
 
-    With the measurements loudnorm can turn the whole film up or down by one fixed amount. It does
-    that when the peaks allow it, and otherwise falls back to its own moving gain and limiter.
-    The loudness range target is kept at least as wide as the film's own, so quiet scenes stay quiet.
+
+def limiter(ff: str, limit_db: float) -> str:
+    """A limiter that holds the samples under `limit_db` dBFS and does not scale its output back up.
+
+    Where this ffmpeg can, the limiter also makes up for its own look-ahead, so the sound is not
+    moved a two-hundredth of a second late and its last moment is not lost.
     """
-    needed = ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
-    if any(key not in stats for key in needed) or stats["input_i"] < -70.0:
+    if ff not in _compensates:
+        try:
+            told = subprocess.run([ff, "-hide_banner", "-h", "filter=alimiter"], capture_output=True, text=True, timeout=30).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            told = ""
+        _compensates[ff] = bool(re.search(r"^\s+latency\s", told, re.M))
+    return f"alimiter=limit={10 ** (limit_db / 20):.4f}:level=false" + (":latency=1" if _compensates[ff] else "")
+
+
+def level_gain(stats: dict, target: float) -> float | None:
+    """How many dB the whole film is turned up or down to reach `target` LUFS, or None for silence.
+
+    It is one amount for the whole film, so nothing in it is re-balanced: music is as loud after a
+    voiceover as it was before. Turning down has no limit. Turning up stops at whichever comes
+    first: the target, MAX_GAIN, or the point where the loudest moment would be pushed more than
+    MAX_SHAVE into the limiter. A film that stops short of its target is quieter than it, and its
+    card shows the loudness that was measured.
+    """
+    if "input_i" not in stats or "input_tp" not in stats or stats["input_i"] < -70.0:
         return None
+    wanted = target - stats["input_i"]
+    if wanted <= 0:
+        return wanted
+    return max(0.0, min(wanted, MAX_GAIN, LIMIT_DB + MAX_SHAVE - stats["input_tp"]))
 
-    def within(key: str, low: float, high: float) -> str:
-        return f"{max(low, min(high, stats[key])):.2f}"      # inside the range the filter accepts, as plain digits
 
-    return (
-        f"loudnorm=I={target}:TP={FILM_PEAK}:LRA={within('input_lra', 11.0, 50.0)}"
-        f":measured_I={within('input_i', -99.0, 0.0)}:measured_TP={within('input_tp', -99.0, 99.0)}"
-        f":measured_LRA={within('input_lra', 0.0, 99.0)}:measured_thresh={within('input_thresh', -99.0, 0.0)}"
-        f":offset={within('target_offset', -99.0, 99.0)}:linear=true:print_format=json"
-    )
+def level_filter(stats: dict, target: float, limit_db: float = LIMIT_DB, ff: str | None = None) -> str | None:
+    """The filter that levels a film: one gain from what was measured, then the limiter. None for silence."""
+    gain = level_gain(stats, target)
+    if gain is None:
+        return None
+    return f"volume={gain:.2f}dB,{limiter(ff, limit_db) if ff else f'alimiter=limit={10 ** (limit_db / 20):.4f}:level=false'}"
 
 
 def mean_level(ff: str, path: str) -> float | None:
@@ -242,27 +298,45 @@ def _write_levelled(ff: str, work: str, inputs: list[str], graph: str, length: f
                     final: str, tick: Callable[[], None], picture: tuple[str, ...] | list[str] = ("-c:v", "copy")) -> dict:
     """Write the film with its sound levelled to `target` LUFS. Returns what was measured.
 
-    loudnorm has to hear the whole film before it can turn it up or down by one amount, so the mix
-    is rendered once to a WAV, measured, and brought to the target as it is encoded. The finished
-    file is then measured again: the numbers on the take are the film's own, after the AAC encoder,
-    and not what the filter aimed for. A silent film is written as it is and has no numbers.
+    The whole film has to be heard before it can be turned up or down by one amount, so the mix is
+    rendered once to a WAV and measured, and the gain goes on as the film is encoded. A limiter
+    holds the peaks. The finished file is then measured again: the numbers on the take are the
+    film's own, after the AAC encoder, and not what was aimed for. If the encoder has pushed a peak
+    over FILM_PEAK the film is written once more with the limiter set that much lower.
+    A silent film is written as it is and has no numbers. A film that could not be brought all the
+    way to its target says why in "note".
     `picture` says how the picture is written: copied, or filtered and encoded when the film fades.
+
+    This used to be a second loudnorm pass. For most music loudnorm could not apply one gain and
+    fell back to a moving one, which turned the music up more before a voiceover than after it,
+    and stamped its last block of sound wrongly, so the end of the film's sound was cut off.
     """
     joined, mixed, keep = inputs[1], os.path.join(work, "mix.wav"), ["-t", f"{length:.3f}"]     # inputs opens with the joined film
     _run(ff, [*inputs, "-filter_complex", graph, "-map", "[out]", "-c:a", "pcm_f32le", "-ar", "48000", "-ac", "2", *keep, mixed])
     tick()
-    before = measure(ff, mixed, f"loudnorm=I={target}:TP={FILM_PEAK}:LRA=11:print_format=json")
+    before = measure(ff, mixed)
     tick()
-    levelling = level_filter(before, target)
-    _run(ff, [
-        "-i", joined, "-i", mixed, "-map", "0:v", "-map", "1:a", *picture,
-        *(["-af", levelling] if levelling else []), *AUDIO, *keep, "-movflags", "+faststart", final,
-    ])
-    after = measure(ff, final) if levelling else {}
+    gain, limit, after = level_gain(before, target), LIMIT_DB, {}
+    for _ in range(2):
+        levelling = level_filter(before, target, limit, ff)
+        _run(ff, [
+            "-i", joined, "-i", mixed, "-map", "0:v", "-map", "1:a", *picture,
+            *(["-af", levelling] if levelling else []), *AUDIO, *keep, "-movflags", "+faststart", final,
+        ])
+        after = measure(ff, final) if levelling else {}
+        over = after.get("input_tp", FILM_PEAK) - FILM_PEAK
+        if over <= 0:
+            break
+        limit -= over + 0.2               # the encoder added more than expected to this film's peaks
     if "input_i" not in after or "input_tp" not in after:
         return {}
-    return {"target_lufs": target, "lufs_before": round(before["input_i"], 1),
-            "lufs": round(after["input_i"], 1), "true_peak": round(after["input_tp"], 1)}
+    found = {"target_lufs": target, "lufs_before": round(before["input_i"], 1),
+             "lufs": round(after["input_i"], 1), "true_peak": round(after["input_tp"], 1)}
+    if gain is not None and gain < target - before["input_i"] - 0.05:       # turned up, but not all the way
+        found["note"] = (
+            f"The film's sound was very quiet, so it was turned up by {MAX_GAIN:g} dB and no further." if gain >= MAX_GAIN else
+            "The film is quieter than its loudness target, because its loudest moments leave no more room to turn it up.")
+    return found
 
 
 # ---------- Picture finish ----------
@@ -274,7 +348,8 @@ XFADES = {
 }
 MIN_OVERLAP, MAX_OVERLAP, USUAL_OVERLAP = 0.2, 2.0, 0.5     # how many seconds a transition may last, and lasts when not told
 MIN_OVERLAP_FRAMES = 4                 # a sixth of a second: under that there is too little to see, so the join is a cut
-BATCH = 20                             # how many files one ffmpeg run blends together
+BATCH = 8                              # how many files one ffmpeg run blends: its memory grows with the joins it holds
+                                       # (20 files with 2 s overlaps took 3.4 GB at 1280x720). 8 x 8 covers a full film.
 SAMPLES_PER_FRAME = 48000 // FPS       # every segment's sound is 48 kHz, so sound can be counted in frames as well
 
 # One grade for every clip of a film, made from ffmpeg's own filters. No downloaded colour tables
@@ -292,6 +367,9 @@ LOOKS = {
 LOOK_ID = re.compile(r"[0-9a-f]{32}")  # a colour table someone added: the name this studio gave its file
 MAX_CUBE_SIDE = 65                     # the largest table in common use; 65 cubed is 274,625 rows
 PREVIEW_WIDE = 320
+# Footage tagged BT.709 made ffmpeg write colour chunks into the preview PNG. A browser then converted
+# it, and the preview's dark tones came out about half as bright as the same frame in the take.
+PLAIN_PNG = "setparams=color_primaries=unknown:color_trc=unknown"
 
 _offered: dict[str, list[str]] = {}
 
@@ -542,7 +620,8 @@ def look_frame(ff: str, source: str, media: str, look: str | None, looks_dir: st
     """
     grade, run_from = look_filter(look, looks_dir)
     source = os.path.abspath(source)                          # ffmpeg is run from the looks folder for a colour table
-    shrink = f"scale='min({PREVIEW_WIDE},iw)':-2"
+    # The same steps a film takes: into the studio's matrix, the look, and back out by that matrix.
+    shrink = f"scale='min({PREVIEW_WIDE},iw)':-2:{read_as(ff, source) if media == 'video' else ''}{MATRIX},{TAGGED}"
     args, first = ["-i", source], None
     if media == "animation":
         # A preview take is an animated WebP, which ffmpeg cannot read. Pillow hands over its first frame.
@@ -561,7 +640,8 @@ def look_frame(ff: str, source: str, media: str, look: str | None, looks_dir: st
         args = ["-ss", f"{min(1.0, probe(ff, source)[0] / 2):.3f}", *args]
     try:
         done = subprocess.run(
-            [ff, "-hide_banner", "-loglevel", "error", *args, "-frames:v", "1", "-vf", f"{shrink},{grade}" if grade else shrink,
+            [ff, "-hide_banner", "-loglevel", "error", *args, "-frames:v", "1",
+             "-vf", f"{shrink},{grade},format=rgb24,{PLAIN_PNG}" if grade else f"{shrink},format=rgb24,{PLAIN_PNG}",
              "-f", "image2pipe", "-c:v", "png", "-"],
             input=first.getvalue() if first else None, stdin=None if first else subprocess.DEVNULL,
             capture_output=True, timeout=120, cwd=run_from,
@@ -574,17 +654,33 @@ def look_frame(ff: str, source: str, media: str, look: str | None, looks_dir: st
 def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float], None]) -> dict:
     out_dir = os.path.abspath(out_dir)             # ffmpeg is run from another folder when a colour table is used
     width, height = frame_size(job["width"], job["height"])
-    fit = (
-        f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
-        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={FPS}"
-    )
+    def fitted(reading: str = "") -> str:
+        return (f"scale={width}:{height}:force_original_aspect_ratio=decrease:{reading}{MATRIX},{TAGGED},"
+                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={FPS}")
+
     # The look goes on each clip as it is fitted, before any fade: a grade laid over a fade lifts its black.
-    grade, graded_from = look_filter(job.get("look"), os.path.join(out_dir, ".looks"))
-    graded = f"{fit},{grade}" if grade else fit
+    # A look that works in RGB is brought back to the studio's matrix afterwards, so it changes only what it means to.
+    looks_dir = os.path.join(out_dir, ".looks")
+    grade, graded_from = look_filter(job.get("look"), looks_dir)
     silence = ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
     clips = list(job["clips"])
 
     with tempfile.TemporaryDirectory(dir=out_dir, prefix=".cut-") as work:
+        if graded_from:
+            # A colour table is copied into this cut's own folder, so removing the look while the
+            # film is being cut cannot pull the table out from under it.
+            try:
+                shutil.copyfile(os.path.join(looks_dir, job["look"] + ".cube"), os.path.join(work, "look.cube"))
+            except OSError:
+                raise RuntimeError("The colour file this movie uses was removed before the cut finished.") from None
+            grade, graded_from = "lut3d=file=look.cube", work
+
+        def shaped(card: bool, reading: str = "") -> tuple[str, str | None]:
+            """The filter that fits one clip to the film, and the folder ffmpeg runs it from.
+            The title card and the credits keep their own colours; the look is for the clips."""
+            if card or not grade:
+                return fitted(reading), None
+            return f"{fitted(reading)},{grade},scale={MATRIX},{TAGGED}", graded_from
         # Title and credits are drawn here and joined like any other still.
         if job.get("title_card") and job.get("title"):
             _card(os.path.join(work, "title.png"), width, height, job["title"])
@@ -601,19 +697,28 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
         if bpm:
             beat = 60.0 / bpm
             synced, spare = [], []         # spare: the seconds each clip has past its end, for a transition to run on with
+            # Each cut is put on the frame nearest its beat, counted from the start of the run of
+            # beat-timed clips. Rounding every clip's length on its own let the cuts slide by up to half
+            # a frame a clip: twenty clips at 84 BPM ended most of a beat away from the beat.
+            told, placed = 0.0, 0          # how far this run has got: in seconds on the beat grid, and in frames
             for clip in clips:
                 clip = dict(clip)
-                extra = 0.0                # an animated preview ends where it ends
+                extra, beats, room = 0.0, 0, 0.0       # an animated preview ends where it ends
                 if clip["media"] == "image":
-                    hold = clip.get("hold") or job["still_seconds"]
-                    clip["hold"] = max(2, round(hold / beat)) * beat
+                    beats = max(2, round((clip.get("hold") or job["still_seconds"]) / beat))
                     extra = MAX_OVERLAP    # a still can be held for as long as a transition needs
                 elif clip["media"] == "video":
                     source = os.path.join(out_dir, clip["file"])
                     room = (probe(ff, source)[0] if os.path.exists(source) else 0.0) - (clip.get("start") or 0.0)
                     beats = int(min(room, clip.get("length") or room) / beat + 1e-6)
-                    if beats >= 1:
-                        clip["length"] = beats * beat
+                if beats >= 1:
+                    told += beats * beat
+                    edge = round(told * FPS)
+                    clip["hold" if clip["media"] == "image" else "length"] = (edge - placed) / FPS
+                    placed = edge
+                else:
+                    told, placed = 0.0, 0  # a clip that keeps its own length: the count starts again after it
+                if clip["media"] == "video":
                     extra = max(0.0, room - (clip.get("length") or room))
                 synced.append(clip)
                 spare.append(extra)
@@ -630,11 +735,13 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
             if not os.path.exists(source):
                 raise RuntimeError("A take in this movie was deleted before the cut finished.")
             segment = os.path.join(work, f"seg{i:03d}.mp4")
-            # The title card and the credits keep their own colours; the look is for the clips.
-            shape, run_from = (fit, None) if clip.get("card") else (graded, graded_from)
+            shape, run_from = shaped(bool(clip.get("card")), read_as(ff, source) if clip["media"] == "video" else "")
             if clip["media"] == "image":
-                picture = ["-loop", "1", "-t", str(clip.get("hold") or job["still_seconds"]), "-i", source]
-                made = _run(ff, [*picture, *silence, "-vf", shape, "-shortest", *VIDEO, *AUDIO, segment], run_from)
+                # A still is read at the film's own rate and written as a count of frames. Read at ffmpeg's
+                # usual 25 a second and converted, a hold half a second longer was not always 12 frames longer.
+                held = max(1, round((clip.get("hold") or job["still_seconds"]) * FPS))
+                picture = ["-framerate", str(FPS), "-loop", "1", "-i", source]
+                made = _run(ff, [*picture, *silence, "-vf", shape, "-frames:v", str(held), "-shortest", *VIDEO, *AUDIO, segment], run_from)
             elif clip["media"] == "animation":
                 frames = os.path.join(work, f"frames{i:03d}")
                 os.mkdir(frames)
@@ -644,11 +751,16 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
             else:
                 # Trim: start is a seek on the input, length caps what is written.
                 seek = ["-ss", f"{clip['start']:.3f}"] if clip.get("start") else []
-                keep = ["-t", f"{clip['length']:.3f}"] if clip.get("length") else []
+                # -t stops the sound; -frames:v makes the picture a whole number of frames and no more.
+                keep = (["-t", f"{clip['length']:.3f}", "-frames:v", str(max(1, round(clip["length"] * FPS)))]
+                        if clip.get("length") else [])
                 if probe(ff, source)[1]:
                     made = _run(ff, [*seek, "-i", source, *keep, "-vf", shape, *VIDEO, *AUDIO, segment], run_from)
                 else:
                     made = _run(ff, [*seek, "-i", source, *silence, *keep, "-vf", shape, "-shortest", *VIDEO, *AUDIO, segment], run_from)
+                if not made:
+                    # A start time at or past the clip's end leaves no picture. Said plainly, not as ffmpeg's words.
+                    raise RuntimeError("A clip in this movie has no picture left after its start time. Start it earlier.")
             segments.append(segment)
             counts.append(made)
             progress((i + 1) / steps)
@@ -715,7 +827,7 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
             picture = ["-vf", fading, *VIDEO, *(["-frames:v", str(pictures)] if pictures else [])]
         mixing = f"{''.join(mix)}amix=inputs={len(mix)}:duration=first:normalize=0{hush}"
         if target is not None:
-            filters.append(f"{mixing},{LIMITER}[out]")
+            filters.append(f"{mixing},{limiter(ff, -1.0)}[out]")
             marks = iter((len(clips) + 2, len(clips) + 3))           # the mix is rendered, then it is measured
             measured = _write_levelled(ff, work, inputs, ";".join(filters), length, target, final,
                                        lambda: progress(next(marks) / steps), picture)
@@ -732,11 +844,13 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
             _run(ff, ["-i", joined, "-i", mixed, "-map", "0:v", "-map", "1:a", *picture, *AUDIO, *keep,
                       "-movflags", "+faststart", final])
 
+    levelling_note = measured.pop("note", "")          # why the film stopped short of its loudness target, if it did
     result = {"file": name, "media": "video", "seconds": round(length, 1), "width": width, "height": height, **measured}
     if bpm:
         result["bpm"] = bpm
     elif job.get("beat_sync") and job.get("music_file"):
         note = (note + " " if note else "") + "No steady beat was found in the soundtrack, so the clips kept their own lengths."
+    note = " ".join(part for part in (note, levelling_note) if part)
     if note:
         result["note"] = note
     return result
@@ -852,7 +966,8 @@ def bring_in(ff: str, source: str, target: str, found: dict, picture: bool, limi
         shrink = f"min(1,{MAX_SIDE}/max({wide},ih))"
         # The frame rate is changed here, in the filter. Left to the output's -r alone, footage faster
         # than FPS came out two frames longer than it was, with its picture that much behind its sound.
-        fit = f"fps={FPS},scale=w='max(2,trunc({wide}*{shrink}/2)*2)':h='max(2,trunc(ih*{shrink}/2)*2)',setsar=1"
+        fit = (f"fps={FPS},scale=w='max(2,trunc({wide}*{shrink}/2)*2)':h='max(2,trunc(ih*{shrink}/2)*2)'"
+               f":{read_as(ff, source)}{MATRIX},{TAGGED},setsar=1")
         args += ["-map", "0:V:0", "-vf", fit, *VIDEO]             # V: a real picture, never cover art
         args += ["-map", "0:a:0", *both_sides, *AUDIO] if found.get("audio") else ["-an"]
         args += ["-movflags", "+faststart"]
@@ -873,12 +988,14 @@ def last_picture(ff: str, source: str, target: str) -> bool:
     whose sound runs on after its picture has no picture in that second, so the whole picture is
     then read from the start. Each frame overwrites the one before, so what is left is the last.
     """
+    # Read the way the reel shows the video, and written with no colour chunks, so the still looks like the frame it was.
+    plain = f"scale={(read_as(ff, source) or 'in_color_matrix=auto:').rstrip(':')},format=rgb24,{PLAIN_PNG}"
     for seek in (["-sseof", "-1"], []):
         if os.path.exists(target):
             os.remove(target)
         try:
             done = subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", *seek, "-i", source,
-                                   "-map", "0:V:0", "-update", "1", target], capture_output=True, timeout=600)
+                                   "-map", "0:V:0", "-vf", plain, "-update", "1", target], capture_output=True, timeout=600)
         except (OSError, subprocess.TimeoutExpired):
             return False
         if done.returncode == 0 and os.path.exists(target) and os.path.getsize(target) > 0:

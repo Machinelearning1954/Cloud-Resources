@@ -607,7 +607,7 @@ function takeCard(job, number) {
   if (job.lyrics) info.push("with lyrics");
   if (job.bpm) info.push(`cut to ${job.bpm} BPM`);
   if (job.kind === "movie" && job.transition && job.transition !== "cut") info.push(transitionName(job.transition) || "transitions");
-  if (job.kind === "movie" && job.look && job.look !== "none") info.push(`${lookName(job.look) || "a removed"} look`);
+  if (job.kind === "movie" && job.look && job.look !== "none") info.push(`${job.look_name || lookName(job.look) || "a removed"} look`);
   if (job.lufs != null) info.push(`${job.lufs} LUFS`, `peak ${job.true_peak} dBTP`);
   if (job.kind === "movie" && job.voice_file) info.push("voiceover");
   if (job.kind === "movie" && job.music_file) info.push("soundtrack");
@@ -703,15 +703,26 @@ function reuseTake(job) {
     }
     $("cutMute").checked = Boolean(job.mute_clips);
     setOption($("cutLoudness"), job.loudness || "off");
-    // The picture finish. A look that was removed since is not in the list, so the choice stays as it is.
-    setOption($("cutTransition"), job.transition || "cut");
+    // The picture finish. A look that was removed since, or a transition this studio no longer offers,
+    // is not in its list. The box then goes back to plain, and the page says so: left as it was, the
+    // re-cut would quietly take whatever was chosen for another film.
+    const gone = [];
+    const restore = (select, value, plain, what) => {
+      const has = [...select.options].some((o) => o.value === String(value));
+      select.value = has ? String(value) : plain;
+      if (!has) gone.push(what);
+    };
+    restore($("cutTransition"), job.transition || "cut", "cut", "transition");
     $("cutOverlapField").hidden = $("cutTransition").value === "cut";
     if (job.transition_seconds) $("cutOverlap").value = job.transition_seconds;
     $("cutFilmFadeIn").value = job.film_fade_in || "";
     $("cutFilmFadeOut").value = job.film_fade_out || "";
-    setOption($("cutLook"), job.look || "none");
+    restore($("cutLook"), job.look || "none", "none", "look");
     showLookChoice();
     renderCut();
+    showError(!gone.length ? "" : gone.length > 1
+      ? "This film's transition and look are no longer in the studio, so they are set to plain here."
+      : `This film's ${gone[0]} is no longer in the studio, so it is set to plain here.`);
     $("cut").scrollIntoView({ behavior: "smooth", block: "nearest" });
     return;
   }

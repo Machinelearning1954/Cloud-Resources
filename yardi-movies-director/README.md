@@ -193,13 +193,18 @@ It all runs in ffmpeg, so there is nothing to install.
   its last frame says so on its card.
 - **Mute the clips' own sound.** Footage and LTX-2 clips carry sound. This leaves
   it out of the mix.
-- **Level the film.** The mix is limited to -1 dBFS, measured, and then brought
-  to the target as it is encoded: -16 LUFS for a film with speech, -14 LUFS for
-  a music video. "Automatic" picks -16 when there is a voiceover and -14 when
-  there is not. The finished file is measured again, and those are the numbers
-  on the card. When the peaks allow it the whole film is turned up or down by
-  one fixed amount; when they do not, ffmpeg's loudness filter uses a moving
-  gain and its own limiter instead. A silent film is left as it is.
+- **Level the film.** The mix is measured, and the whole film is then turned up
+  or down by one amount towards its target: -16 LUFS for a film with speech,
+  -14 LUFS for a music video. "Automatic" picks -16 when there is a voiceover
+  and -14 when there is not. Because it is one amount, nothing is re-balanced:
+  music is as loud after a voiceover as it was before. A limiter holds the
+  peaks, and the finished file is kept under -1 dBTP. The file is measured
+  again after encoding, and those are the numbers on the card.
+  Turning up has three limits. It stops at the target. It stops where the
+  loudest moment would be pushed more than 6 dB into the limiter, so a film
+  with sharp drum hits can end a little under its target. And it never passes
+  20 dB, so a clip whose only sound is faint room noise is not turned into
+  hiss. In the last two cases the card says so. A silent film is left as it is.
 
 The page turns ducking, the 1.5 second fade out and automatic levelling on. A
 request to `/api/movie` that leaves these settings out gets the plain mix: no
@@ -208,8 +213,9 @@ is the start of the voice, which now waits for the title card; send
 `voice_start: 0` for the old timing.
 
 Not covered yet: the ducking was measured with test tones and the placeholder
-voice, not with recorded speech. Loudness readings on a film of only a few
-seconds are less reliable than on a longer one. The fades work on the
+voice, not with recorded speech. Nobody has listened to what the limiter does
+to drums when it holds them by several dB; it was measured, not heard. Loudness
+readings on a film of only a few seconds are less reliable than on a longer one. The fades work on the
 soundtrack only, and the clips' own sound can be muted but not turned down.
 
 ## Picture finish
@@ -222,17 +228,28 @@ takes are chosen.
   side. If you ask for more, it is shortened, or left as a cut when under a sixth
   of a second would be left, and the film's card says so. With "Cut to the beat"
   on, each clip runs on a little under the transition, so the film keeps its
-  length and the middle of every transition lands on the beat.
+  length and the middle of every transition lands on the beat. Every cut is
+  put on the frame nearest its beat, counted from the start of the film, so the
+  cuts do not slide at tempos where a beat is not a whole number of frames.
 - **Film fades.** These fade the picture to and from black and the whole mix to
   and from silence. They are separate from "Fade music in" and "Fade music out",
   which work on the soundtrack alone.
 - **Looks.** A look is applied to each clip, before any fade. The title card and
   the credits keep their own colours. The built-in looks are made from ffmpeg's
-  own colour filters; no downloaded colour tables are bundled.
+  own colour filters; no downloaded colour tables are bundled. The small preview
+  goes through the same steps as the film, so it shows what the film will show.
+- **Colour.** Every film, and the studio's copy of any footage, is written as
+  BT.709 and says so in the file, so a browser, a phone and an editor read the
+  same colours. Footage that names its own colour matrix is converted from it.
+  Footage that names none is read the way a browser reads it: as BT.709 when it
+  is 720 lines high or more, and as BT.601 below that. A look that should change
+  nothing, such as a colour table that maps every colour to itself, changes
+  nothing.
 - **Your own colour file.** "Add a .cube colour file" takes a plain 3D table of
   up to 65 points a side, in the usual 0 to 1 range. The studio reads the numbers
   and writes its own copy, so nothing else from the file is kept. A 1D table or
-  a file with other keywords is refused. Up to 50 are kept.
+  a file with other keywords is refused. Up to 50 are kept. A film that is being
+  cut works from its own copy of the table, so removing a look does not break it.
 
 A request to `/api/movie` that leaves these settings out gets plain cuts, no
 fades and no look.
@@ -242,6 +259,10 @@ which loses nothing. Each clip's sound is decoded, made exactly as long as its
 picture, and joined as one track. Joined by copying, the sound slipped about a
 fortieth of a second later at every cut, and a clip whose sound ended before its
 picture left a hole in the soundtrack.
+
+A film of many transitions is blended eight clips at a time. ffmpeg holds the
+frames of every join in one run, and twenty clips with two-second transitions
+took 3.4 GB at 1280x720.
 
 Not covered yet: the page sets one transition for the whole film. A clip can
 choose its own join only through the API (`transition` and
@@ -359,7 +380,13 @@ reads the finished films back and measures the ducking, the fades, where the
 voice starts and the loudness. For the picture finish it reads every frame of
 the finished films and checks the blend at the middle of a transition, the
 black at each end of a fade and the colours under a look, and it checks that
-sound and picture are still together at the last clip of a film. The model paths have not
+sound and picture are still together at the last clip of a film. It cuts films
+from footage stored four ways (BT.709 and BT.601, named and not) and checks the
+colours that come out, and it checks every cut of a twelve-clip film against
+its beat at four tempos. Two adversarial reviews found fourteen faults in the
+sound and picture finish; each has a test here that fails on the code as it was.
+The suite passes on ffmpeg 6.1 and on the ffmpeg 9.0 that `imageio-ffmpeg`
+bundles. The model paths have not
 been run, since they need the weights (and, except for Kokoro, a GPU): the
 picture, video and music pipelines follow the signatures in diffusers 0.42,
 and the voice path follows the `kokoro` 0.7 package.

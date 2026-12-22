@@ -10,6 +10,7 @@ import math
 import os
 import queue
 import random
+import re
 import shutil
 import tempfile
 import threading
@@ -41,6 +42,7 @@ MAX_FOOTAGE_SIDE = movie.MAX_UPLOAD_SIDE   # a larger frame can exhaust memory w
 NOT_MEDIA = ("That file is not sound or video this studio can read. "
              "It takes WAV, MP3, FLAC, OGG, M4A, MP4, MOV, MKV and WebM.")
 TRASH_SECONDS = 30       # how long a deleted take can be restored with Undo
+TAKE_FILE = re.compile(r"[0-9a-f]{32}\.(?:png|webp|mp4|wav)")     # every take's file: a name the studio chose, and its kind
 MAX_FADE_SECONDS = 5.0
 MAX_VOICE_START = 600.0  # seconds into the film; a clip can be no longer than this either
 MAX_CUBE_BYTES = 16 * MB # one colour table; the largest in common use, 65 points a side, is about 8 MB of text
@@ -122,7 +124,7 @@ def read_number(value, low: float, high: float) -> float | None:
         return None
     try:
         number = float(value)
-    except ValueError:
+    except (ValueError, OverflowError):      # OverflowError: a whole number too large for a float to hold
         return None
     return number if math.isfinite(number) and low <= number <= high else None
 
@@ -420,7 +422,7 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             speed = float(body.get("speed") or 1)
             seed = body.get("seed")
             seed = int(seed) if seed not in (None, "") else None
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return jsonify(error="count, seconds, speed and seed must be numbers."), 400
         count = max(1, min(MAX_BATCH, count))
         start_id = body.get("start_take")
@@ -493,7 +495,7 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             seconds = float(body.get("seconds") or 5)
             seed = body.get("seed")
             seed = int(seed) if seed not in (None, "") else random.randrange(2**32)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return jsonify(error="seconds and seed must be numbers."), 400
         if not 0 <= seed < 2**32:
             return jsonify(error="Seed must be between 0 and 4294967295."), 400
@@ -595,7 +597,7 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             specs = [read_clip(item) for item in clip_ids]
         except BadChoice as problem:
             return jsonify(error=str(problem)), 400
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return jsonify(error="Volume, hold, start and length must be numbers."), 400
         clip_ids = [spec[0] for spec in specs]
         finish, problem = read_finish(body)
@@ -614,6 +616,11 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             clips = [done(i, ("image", "video", "animation")) for i in clip_ids]
             if not all(clips):
                 return jsonify(error="A take in this movie is no longer in the reel."), 400
+            for take, (_, timing) in zip(clips, specs):
+                # A start at or past the end of a clip leaves it no picture. Where the clip's length is known, say so now.
+                if take.get("media") == "video" and take.get("seconds") and timing.get("start", 0.0) >= take["seconds"]:
+                    return jsonify(error=f"A clip in this movie is {take['seconds']:g} seconds long, so it cannot start at "
+                                         f"{timing['start']:g}. Start it earlier."), 400
             tracks = {}
             for key in ("voice", "music"):
                 if body.get(key):
@@ -648,6 +655,8 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
                 # The picture finish. film_fade_in and film_fade_out fade the picture and all of the
                 # sound; fade_in and fade_out above are the soundtrack's own.
                 **picture,
+                # The look's name is kept with the film, so its card can still say it after a colour file is removed.
+                "look_name": next((look["name"] for look in look_list() if look["id"] == picture["look"]), None),
                 "placeholder": any(t.get("placeholder") for t in used),
                 "status": "queued", "progress": 0.0, "created": time.time(),
             }
@@ -763,10 +772,9 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
         sent = files[0]
         if sent_bytes(sent) > MAX_CUBE_BYTES:
             return jsonify(error=f"A .cube file can be up to {MAX_CUBE_BYTES // MB} MB."), 413
-        try:
-            text = sent.stream.read().decode("utf-8-sig")
-        except UnicodeDecodeError:
-            return jsonify(error=NOT_CUBE), 400
+        # Comments and titles are often in another encoding (a copyright sign saved by Windows). They
+        # are skipped, and only numbers are kept, so a byte that is not UTF-8 is replaced, not refused.
+        text = sent.stream.read().decode("utf-8-sig", errors="replace")
         table = movie.read_cube(text)
         if table is None:
             return jsonify(error=NOT_CUBE), 400
@@ -952,7 +960,7 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             bars = max(1, min(16, int(body.get("bars") or 4)))
             seed = body.get("seed")
             seed = int(seed) if seed not in (None, "") else random.randrange(2**32)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return jsonify(error="Tempo, bars and seed must be numbers."), 400
         rows = None
         if body.get("pattern") is not None:          # a pattern drawn on the grid, played with this style's feel
@@ -1015,6 +1023,10 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
     def media(name):
         # Work folders and the trash are not for the browser; a deleted take must not stay reachable.
         if any(part.startswith(".") for part in name.split("/")):
+            return jsonify(error="No such file."), 404
+        # Only a take's own file is served. The folder also holds the studio's records (library.json,
+        # battles.json, looks.json), and those name the model of each side of a battle nobody has voted on.
+        if not TAKE_FILE.fullmatch(name):
             return jsonify(error="No such file."), 404
         return send_from_directory(out_dir, name)
 
