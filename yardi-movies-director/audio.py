@@ -60,22 +60,70 @@ def placeholder_music(path: str, seconds: float, seed: int) -> None:
     write_wav(path, out.tobytes(), PLACEHOLDER_RATE)
 
 
-def placeholder_voice(path: str, text: str, speed: float) -> None:
-    """One short blip per word at roughly speaking pace. Not speech; a timing stand-in."""
-    out = array("h")
+def placeholder_voice(path: str, text: str, speed: float) -> list[dict]:
+    """One short blip per word at roughly speaking pace. Not speech; a timing stand-in.
+
+    Returns the words with the times their blips start and end, in seconds: [{"text", "start", "end"}].
+    The take keeps them, so captions can be made from a voiceover's own words. A placeholder knows
+    its times exactly, which lets that whole path be tried and tested with no voice model.
+    """
+    out, words = array("h"), []
     for word in text.split()[:400]:
         length = min(0.45, 0.12 + 0.035 * len(word)) / speed
+        start = len(out) / PLACEHOLDER_RATE
         _tone(out, 150.0 + (sum(map(ord, word)) % 60), length, 0.4)
+        words.append({"text": word, "start": round(start, 3), "end": round(len(out) / PLACEHOLDER_RATE, 3)})
         out.extend([0] * int(0.06 * PLACEHOLDER_RATE / speed))
     write_wav(path, out.tobytes(), PLACEHOLDER_RATE)
+    return words
 
 
 def voice_ready() -> bool:
     return all(importlib.util.find_spec(m) is not None for m in ("kokoro", "torch", "numpy"))
 
 
-def speak(path: str, text: str, voice: str, speed: float, progress: Callable[[float], None]) -> None:
-    """Synthesize `text` with Kokoro. The first letter of a voice id is its language code."""
+def spoken_words(tokens, offset: float) -> list[dict] | None:
+    """The words in one piece of Kokoro's output, with their times counted from the start of the take.
+
+    Kokoro times each piece from zero, so `offset` is how much sound came before this piece. Its
+    tokens include punctuation. A mark that follows a word with no space is joined to that word,
+    so a caption can still end with its sentence, and any other mark is left out.
+    Returns None when the tokens are missing or a word has no usable time: a take then has no word
+    times at all, which is better than captions with words missing.
+
+    This follows the token fields of kokoro's pipeline (text, whitespace, start_ts, end_ts) as
+    read from its source. It could not be run against Kokoro here, because the model and its
+    weights are not installed, so every field is read with getattr and checked before it is used.
+    The tests run it on stand-in tokens.
+    """
+    if tokens is None:
+        return None
+    words, spaced = [], True                  # spaced: whether a space came before this token
+    for token in tokens:
+        text = str(getattr(token, "text", "") or "").strip()
+        follows, spaced = not spaced, bool(getattr(token, "whitespace", " "))
+        if not text:
+            continue
+        if not any(ch.isalnum() for ch in text):
+            if words and follows:
+                words[-1]["text"] += text
+            continue
+        start, end = getattr(token, "start_ts", None), getattr(token, "end_ts", None)
+        if isinstance(start, bool) or isinstance(end, bool) or not isinstance(start, (int, float)) or not isinstance(end, (int, float)):
+            return None
+        start, end = offset + float(start), offset + float(end)
+        if not (math.isfinite(start) and math.isfinite(end)) or end < start or (words and start < words[-1]["start"]):
+            return None
+        words.append({"text": text, "start": round(start, 3), "end": round(end, 3)})
+    return words
+
+
+def speak(path: str, text: str, voice: str, speed: float, progress: Callable[[float], None]) -> list[dict]:
+    """Synthesize `text` with Kokoro. The first letter of a voice id is its language code.
+
+    Returns the spoken words with their times, as placeholder_voice() does, or [] when this
+    version of Kokoro does not give them. That part has not been run here: see spoken_words().
+    """
     import numpy as np
     from kokoro import KPipeline
 
@@ -83,25 +131,37 @@ def speak(path: str, text: str, voice: str, speed: float, progress: Callable[[fl
     pipeline = _voice_pipelines.get(lang)
     if pipeline is None:
         pipeline = _voice_pipelines[lang] = KPipeline(lang_code=lang)
-    chunks = []
+    chunks, words, timed = [], [], True
+    spoken = 0                                # samples written so far: where the next piece starts
     paragraphs = max(1, text.count("\n") + 1)
     for i, result in enumerate(pipeline(text, voice=voice, speed=speed)):
         if result.audio is not None:
-            chunks.append(result.audio.detach().float().cpu().numpy())
+            samples = result.audio.detach().float().cpu().numpy()
+            found = spoken_words(getattr(result, "tokens", None), spoken / VOICE_RATE) if timed else None
+            timed = found is not None
+            words += found or []
+            chunks.append(samples)
+            spoken += samples.shape[-1]
         progress(min(0.95, (i + 1) / (paragraphs + 1)))
     if not chunks:
         raise RuntimeError("The voice model produced no audio for this script.")
     write_tensor(path, np.concatenate(chunks), VOICE_RATE)
+    return words if timed else []
 
 
 def voiceover(req: dict, out_dir: str, stem: str, progress: Callable[[float], None]) -> dict:
+    """A voice take. It carries "words", each word's time in the take, when the voice gave them."""
     name = stem + ".wav"
     path = os.path.join(out_dir, name)
     if voice_ready():
-        speak(path, req["prompt"], req["voice"], req["speed"], progress)
-        return {"file": name, "media": "audio", "placeholder": False}
-    placeholder_voice(path, req["prompt"], req["speed"])
-    return {"file": name, "media": "audio", "placeholder": True}
+        words = speak(path, req["prompt"], req["voice"], req["speed"], progress)
+        made = {"file": name, "media": "audio", "placeholder": False}
+    else:
+        words = placeholder_voice(path, req["prompt"], req["speed"])
+        made = {"file": name, "media": "audio", "placeholder": True}
+    if words:
+        made["words"] = words
+    return made
 
 
 def wav_seconds(path: str) -> float:

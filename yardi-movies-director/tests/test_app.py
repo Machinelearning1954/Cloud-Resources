@@ -1954,3 +1954,695 @@ def test_a_long_film_of_transitions_is_blended_in_batches(client, ffmpeg):
     for n in range(len(clips)):                                      # and every clip is there, in order
         assert near(frames[n * 18 + 12], (255, 0, 0) if n % 2 == 0 else (0, 0, 255), by=30), n
     assert abs(bar_levels(ffmpeg, path)[1] - len(frames) / 24) < 0.03
+
+
+# ---------- Captions: the files ----------
+
+SONG = [
+    {"start": 0.5, "end": 1.8, "text": "Sun come up", "words": []},
+    {"start": 2.0, "end": 4.0, "text": "on the harbour wall", "words": [
+        {"text": "on", "start": 2.0, "end": 2.4}, {"text": "the", "start": 2.4, "end": 2.8},
+        {"text": "harbour", "start": 2.8, "end": 3.5}, {"text": "wall", "start": 3.5, "end": 4.0}]},
+    {"start": 4.0, "end": 6.25, "text": "Roll, camera, roll", "words": []},
+]
+# Text that tries to be structure in one format or another. None of it may become any.
+HOSTILE = [
+    "{\\p1}m 0 0 l 300 0 300 100 0 100{\\p0}",                         # an .ass drawing
+    "one\\Ntwo\\nthree\\hfour {\\an8\\fs99\\c&H0000FF&}up here",        # .ass line breaks and an override block
+    "lost\nDialogue: 0,0:00:00.00,0:09:00.00,Caption,,0,0,0,,forged",  # a line break, then an .ass event of its own
+    "x\r\nStyle: Caption,Sans,300,&H000000FF,&H000000FF,&H0,&H0,0,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1",
+    "end\n\n9\n00:00:05,000 --> 00:00:09,000\nforged",                 # a blank line, then an .srt cue
+    "a --> b ---> c 00:00:07.000 --> 00:00:08.000",                    # arrows, and two times around one
+    "[00:59.00]forged [offset:5000] <00:06.30>early",                  # .lrc tags: a time, an offset, and a word's time inside this line
+    "<v Evil>said & <00:00:01.000>done</v>",                           # .vtt tags
+    "sep\u2028Dialogue: forged\u2029again\x0bmore\x00nul\x85next",      # the line breaks that are not \n
+    "half \ud83d a pair",                                              # cannot be written as UTF-8 at all
+]
+
+
+def hostile_track():
+    return [{"start": float(i), "end": i + 0.9, "text": text, "words": []} for i, text in enumerate(HOSTILE)]
+
+
+def test_caption_files_round_trip():
+    import captions
+
+    srt, lrc, vtt = captions.write_srt(SONG), captions.write_lrc(SONG), captions.write_vtt(SONG)
+    lines_only = [dict(line, words=[]) for line in SONG]
+    assert captions.read_srt(srt.encode()) == (lines_only, None)        # .srt carries lines, not words
+    assert captions.read_lrc(lrc.encode()) == (SONG, None)              # .lrc carries both
+    assert vtt.startswith("WEBVTT\n\n00:00:00.500 --> 00:00:01.800\nSun come up\n")
+    assert captions.read(vtt.encode()) == (lines_only, None)            # a cue is written the same way in .vtt
+    assert captions.read(srt.encode())[0] == lines_only and captions.read(lrc.encode())[0] == SONG   # told apart by what is inside
+    assert "[00:01.80]\n" in lrc and "[00:04.00]\n[00:04.00]" not in lrc    # a time with no text only where a line ends early
+    assert "<00:02.80>harbour <00:03.50>wall<00:04.00>" in lrc
+
+
+def test_caption_readers_take_files_as_they_come():
+    import captions
+
+    # A byte-order mark, Windows line endings, a letter saved as Windows-1252, tags, two lines of text and no cue numbers.
+    srt = (b"\xef\xbb\xbf1\r\n00:00:01,000 --> 00:00:02,500\r\n<i>Caf\xe9</i> on\r\nthe {\\an8}quay\r\n\r\n"
+           b"00:01:03.5 --> 00:01:05\r\nlater\r\n\r\n3\r\n00:00:09,000 --> 00:00:08,000\r\nbackwards\r\n\r\n4\r\n00:00:10,000 --> 00:00:11,000\r\n\r\n")
+    track, reason = captions.read_srt(srt)
+    assert reason is None and track == [{"start": 1.0, "end": 2.5, "text": "Café on the quay", "words": []},
+                                        {"start": 63.5, "end": 65.0, "text": "later", "words": []}]
+    overlapping = b"1\n00:00:01,000 --> 00:00:05,000\nfirst\n\n2\n00:00:03,000 --> 00:00:06,000\nsecond\n"
+    assert [(line["start"], line["end"]) for line in captions.read_srt(overlapping)[0]] == [(1.0, 3.0), (3.0, 6.0)]
+    # Tags that are not times, a line given at two times, a mark inside a word, a time with no text, spaced marks.
+    lrc = ("\ufeff[ar: Somebody]\r\n[offset:500]\r\n[00:05.00][00:01.00]again\r\n[00:02.00]<00:02.00>Hel<00:02.20>lo <00:02.50>there<00:03.00>\r\n"
+           "[00:03.50]\r\n[00:20] <00:20.04> When <00:20.16> the <00:20.82> truth\r\nno time here\r\n").encode("utf-16")
+    track, reason = captions.read_lrc(lrc)
+    assert reason is None and [(line["start"], line["end"], line["text"]) for line in track] == [
+        (1.0, 2.0, "again"), (2.0, 3.5, "Hello there"), (5.0, 15.0, "again"), (20.0, 24.0, "When the truth")]
+    assert track[1]["words"] == [{"text": "Hello", "start": 2.0, "end": 2.5}, {"text": "there", "start": 2.5, "end": 3.0}]
+    assert [word["start"] for word in track[3]["words"]] == [20.04, 20.16, 20.82] and track[0]["words"] == []
+
+
+def test_caption_readers_say_why_a_file_cannot_be_read():
+    import captions
+
+    cue = "{n}\n00:00:{n:02d},000 --> 00:00:{n:02d},500\n{text}\n\n"
+    refused = [
+        (b"x" * (captions.MAX_BYTES + 1), "larger than"),
+        (b"", "No timed lines"),
+        (b"just some lyrics\nwith no times\n", "No timed lines"),
+        (bytes(range(256)) * 20, "No timed lines"),
+        ("".join(f"{n}\n00:{n // 60:02d}:{n % 60:02d},000 --> 00:{n // 60:02d}:{n % 60:02d},500\nline\n\n"
+                 for n in range(captions.MAX_LINES + 1)).encode(), "more than"),
+        (cue.format(n=1, text="la " * 100).encode(), "longer than"),
+        (b"1\n90:00:00,000 --> 90:00:01,000\nfar too late\n", "ten hours"),
+        (("[00:01.00]" + "".join(f"<00:01.{n:02d}>a " for n in range(60))).encode(), "timed words"),
+    ]
+    for data, word in refused:
+        for reader in (captions.read, captions.read_srt, captions.read_lrc):
+            track, reason = reader(data)
+            assert track is None and isinstance(reason, str) and reason, (word, reader)
+        assert word in captions.read(data)[1], (word, captions.read(data)[1])
+
+
+def ass_events(text):
+    """The Text field of every Dialogue line of an .ass file, and how many lines of each other kind it has."""
+    rows = text.splitlines()
+    events = [row.split(",", 9)[9] for row in rows if row.startswith("Dialogue:")]
+    kinds = {kind: sum(1 for row in rows if row.startswith(kind)) for kind in ("Style:", "Format:", "[", "Dialogue:")}
+    return events, kinds
+
+
+def test_karaoke_gives_every_word_its_own_length():
+    import captions
+
+    ass = captions.write_ass(SONG, 1280, 720, "karaoke")
+    assert "PlayResX: 1280\n" in ass and "PlayResY: 720\n" in ass
+    events, kinds = ass_events(ass)
+    assert kinds == {"Style:": 1, "Format:": 2, "[": 3, "Dialogue:": 3}
+    for line, event in zip(SONG, events):
+        fills = [int(n) for n in re.findall(r"\{\\kf(\d+)\}", event)]
+        assert len(fills) == len(line["text"].split())                  # one per word
+        assert sum(fills) == round(line["end"] * 100) - round(line["start"] * 100)      # and they add up to the line
+        assert re.sub(r"\{\\kf\d+\}", "", event) == line["text"]
+    assert [int(n) for n in re.findall(r"\\kf(\d+)", events[1])] == [40, 40, 70, 50]    # the words' own times
+    # Words that leave a wait before, between and after them: the waits are counted too, and the sum still holds.
+    late = [{"start": 10.0, "end": 14.0, "text": "wait then sing", "words": [
+        {"text": "wait", "start": 11.0, "end": 11.3}, {"text": "then", "start": 11.3, "end": 11.6}, {"text": "sing", "start": 12.5, "end": 13.0}]}]
+    event = ass_events(captions.write_ass(late, 320, 180, "karaoke"))[0][0]
+    assert event == "{\\k100}{\\kf30}wait {\\kf30}then{\\k90} {\\kf50}sing{\\k100}"
+    assert sum(int(n) for n in re.findall(r"\\kf?(\d+)", event)) == 400
+    for style in captions.STYLES:                                         # the other styles write the text and nothing else
+        plain = ass_events(captions.write_ass(SONG, 720, 1280, style))[0]
+        assert (plain == [line["text"] for line in SONG]) == (style != "karaoke")
+    assert "Style: Caption,Sans," in captions.write_ass(SONG, 320, 180, "clean", font="Evil,99\nStyle: x")    # a font is a plain name or it is not used
+
+
+def test_hostile_caption_text_cannot_become_structure_in_any_file():
+    import captions
+
+    checked, reason = captions.check(hostile_track())                     # the way a movie request's lines come in
+    assert reason is None and len(checked) == len(HOSTILE)
+    for track in (checked, hostile_track()):                              # and straight to the writers, which do not rely on that
+        times = [(line["start"], line["end"]) for line in track]
+        for style in captions.STYLES:
+            ass = captions.write_ass(track, 1280, 720, style)
+            ass.encode("utf-8")
+            events, kinds = ass_events(ass)
+            assert kinds == {"Style:": 1, "Format:": 2, "[": 3, "Dialogue:": len(track)}, style
+            assert ass.count("\n") == len(ass.splitlines()) == 13 + len(track)       # no other kind of line break either
+            for event in events:
+                assert not re.search(r"[{}\\]", re.sub(r"\{\\kf?\d+\}", "", event)), event    # nothing left to open a tag or a drawing
+        srt = captions.write_srt(track)
+        assert [row for row in srt.splitlines() if "-->" in row] == [
+            f"{captions._clock(a, ',')} --> {captions._clock(b, ',')}" for a, b in times]
+        assert [(line["start"], line["end"]) for line in captions.read_srt(srt.encode())[0]] == times
+        vtt = captions.write_vtt(track)
+        assert sum(1 for row in vtt.splitlines() if "-->" in row) == len(track) and "<" not in vtt
+        assert [(line["start"], line["end"]) for line in captions.read(vtt.encode())[0]] == times
+        lrc = captions.write_lrc(track)
+        back = captions.read_lrc(lrc.encode())[0]
+        assert [(line["start"], line["end"]) for line in back] == times and not any(line["words"] for line in back)
+        assert len(re.findall(r"\[", lrc)) == 2 * len(track)             # each line's own time and its end, and no other tag
+    assert "forged" in checked[2]["text"] and "\n" not in "".join(line["text"] for line in checked)   # the words stay, as plain text
+
+
+def test_untimed_lines_are_spread_evenly_as_a_first_guess():
+    import captions
+
+    assert captions.spread(["one", " ", "two\nlines", "three"], 2.0, 8.0) == [
+        {"start": 2.0, "end": 4.0, "text": "one", "words": []}, {"start": 4.0, "end": 6.0, "text": "two lines", "words": []},
+        {"start": 6.0, "end": 8.0, "text": "three", "words": []}]
+    assert captions.spread([], 0.0, 5.0) == [] and captions.spread(["x"], 5.0, 5.0) == []
+    words = captions.spread_words("a longer word", 1.0, 2.0)
+    assert [w["text"] for w in words] == ["a", "longer", "word"] and words[0]["start"] == 1.0 and words[-1]["end"] == 2.0
+    assert words[1]["end"] - words[1]["start"] > words[0]["end"] - words[0]["start"]
+
+
+@pytest.mark.parametrize("lines, word", [
+    (None, "at least one"), ([], "at least one"), ("la la", "at least one"), ({"0": "la"}, "at least one"),
+    (["la"] * 501, "up to 500"),
+    ([7], "not text"), ([{"text": 7}], "not text"), ([None], "not text"),
+    (["   "], "no text"), (["\n\x00"], "no text"), (["\u202e\u200d\ufeff"], "no text"),      # marks that show nothing are not a line
+    (["la " * 70], "longer than"),
+    (["la", {"text": "la", "start": 0, "end": 1}], "every caption line"),
+    ([{"text": "la", "start": 0}], "start and an end"),
+    ([{"text": "la", "start": 1, "end": 1}], "start and an end"),
+    ([{"text": "la", "start": 2, "end": 1}], "start and an end"),
+    ([{"text": "la", "start": -1, "end": 1}], "start and an end"),
+    ([{"text": "la", "start": "0", "end": "1"}], "start and an end"),
+    ([{"text": "la", "start": True, "end": 2}], "start and an end"),
+    ([{"text": "la", "start": 0, "end": float("inf")}], "start and an end"),
+    ([{"text": "la", "start": 0, "end": float("nan")}], "start and an end"),
+    ([{"text": "la", "start": 0, "end": int("9" * 400)}], "start and an end"),
+    ([{"text": "la", "start": 0, "end": 36001}], "start and an end"),
+    ([{"text": "a", "start": 0, "end": 2}, {"text": "b", "start": 1, "end": 3}], "in order"),
+    ([{"text": "b", "start": 5, "end": 6}, {"text": "a", "start": 0, "end": 2}], "in order"),
+    ([{"text": "la", "start": 0, "end": 1, "words": "la"}], "not a list"),
+    ([{"text": "la", "words": [{"text": "la", "start": 0, "end": 1}]}], "timed words"),
+    ([{"start": 0, "end": 1, "words": [{"text": "la", "start": 0, "end": 2}]}], "inside the line"),
+    ([{"start": 0, "end": 2, "words": [{"text": "b", "start": 1, "end": 2}, {"text": "a", "start": 0, "end": 1}]}], "inside the line"),
+    ([{"start": 0, "end": 2, "words": [{"text": " ", "start": 0, "end": 1}]}], "inside the line"),
+    ([{"start": 0, "end": 2, "words": ["la"]}], "inside the line"),
+    ([{"start": 0, "end": 60, "words": [{"text": "a", "start": n, "end": n} for n in range(51)]}], "more than 50"),
+])
+def test_caption_lines_are_checked_one_by_one(lines, word):
+    import captions
+
+    track, reason = captions.check(lines)
+    assert track is None and word in reason, reason
+
+
+def test_caption_lines_that_pass_the_check():
+    import captions
+
+    track, reason = captions.check([{"text": "  two\twords ", "start": 0, "end": 1.23456}, {"text": "next", "start": 1.23456, "end": 2}])
+    assert reason is None and track == [{"start": 0.0, "end": 1.235, "text": "two words", "words": []},
+                                        {"start": 1.235, "end": 2.0, "text": "next", "words": []}]
+    sung = [{"text": "ignored", "start": 1, "end": 3, "words": [{"text": "la", "start": 1, "end": 2}, {"text": "di da", "start": 2, "end": 3}]}]
+    assert captions.check(sung)[0][0]["text"] == "la di da"               # a line with timed words is those words
+    assert captions.check(["one", {"text": "two"}]) == ([{"text": "one"}, {"text": "two"}], None)     # no times: left for the cut to spread
+    assert captions.check(["x" * 200] * 500)[1] is None                   # the limits themselves are allowed
+    # Direction marks and joiners inside real words are part of how they are written, and are kept.
+    assert captions.check(["\u0633\u0644\u0627\u0645\u200f \u200ehello", "e\u0301"]) == (
+        [{"text": "\u0633\u0644\u0627\u0645\u200f \u200ehello"}, {"text": "e\u0301"}], None)
+
+
+# ---------- Captions: word times from a voiceover ----------
+
+def wav_samples(data):
+    """(samples of the first channel, sample rate) of a 16-bit WAV held in memory."""
+    import wave
+    from array import array
+
+    with wave.open(io.BytesIO(data)) as w:
+        pcm = array("h")
+        pcm.frombytes(w.readframes(w.getnframes()))
+        return pcm[::w.getnchannels()], w.getframerate()
+
+
+def heard(samples, rate, start, end):
+    """The loudest sample between two times, from 0 to 1."""
+    return max((abs(v) for v in samples[int(start * rate):int(end * rate)]), default=0) / 32768
+
+
+def test_a_placeholder_voiceover_knows_when_each_word_is_spoken(client, ffmpeg):
+    script = "The tide was rising. Nobody on the quay had noticed yet."
+    voice = make(client, model="kokoro", prompt=script)
+    words = voice["words"]
+    assert [word["text"] for word in words] == script.split()             # the script's own words, in order
+    samples, rate = wav_samples(client.get(f"/media/{voice['file']}").data)
+    assert 0 == words[0]["start"] and words[-1]["end"] <= len(samples) / rate      # the last one ends inside the WAV
+    for word, after in zip(words, words[1:] + [None]):
+        assert word["start"] < word["end"] and (after is None or word["end"] <= after["start"])
+        assert heard(samples, rate, word["start"], word["end"]) > 0.2     # there is sound where the word is said to be
+        gap_end = after["start"] if after else len(samples) / rate
+        assert heard(samples, rate, word["end"] + 0.005, gap_end - 0.005) == 0     # and none between the words
+    quick = make(client, model="kokoro", prompt=script, speed=2)
+    assert abs(quick["words"][-1]["end"] - words[-1]["end"] / 2) < 0.01    # a faster pace moves every word
+    assert "words" not in send(client, "audio", tone_wav(seconds=1.0), "me.wav", speech="1").get_json()   # a recording has none
+    # A mastered copy keeps the words, and its sound still starts and stops where they say.
+    mastered = client.post(f"/api/jobs/{voice['id']}/master", json={"preset": "vocal"}).get_json()
+    assert mastered["words"] == words
+    samples, rate = wav_samples(client.get(f"/media/{mastered['file']}").data)
+    first, last = words[0], words[-1]
+    assert heard(samples, rate, first["start"], first["end"]) > 0.05 and heard(samples, rate, last["start"], last["end"]) > 0.05
+    assert heard(samples, rate, last["end"] + 0.03, len(samples) / rate) < 0.01
+
+
+def test_word_times_are_read_from_a_voice_model_with_care():
+    """Kokoro itself cannot be run here. These are stand-ins with the fields its tokens have."""
+    from types import SimpleNamespace as Token
+
+    import audio
+
+    said = [Token(text="The", whitespace=" ", start_ts=0.1, end_ts=0.3), Token(text="tide", whitespace="", start_ts=0.3, end_ts=0.7),
+            Token(text=",", whitespace=" ", start_ts=0.7, end_ts=0.75), Token(text="“", whitespace="", start_ts=None, end_ts=None),
+            Token(text="rose", whitespace="", start_ts=0.8, end_ts=1.2), Token(text=".", whitespace="", start_ts=None, end_ts=None),
+            Token(text="”", whitespace=" ", start_ts=None, end_ts=None), Token(text="", whitespace=" ", start_ts=None, end_ts=None)]
+    assert audio.spoken_words(said, 10.0) == [                             # times move by what came before this piece
+        {"text": "The", "start": 10.1, "end": 10.3}, {"text": "tide,", "start": 10.3, "end": 10.7}, {"text": "rose.”", "start": 10.8, "end": 11.2}]
+    assert audio.spoken_words([], 0.0) == [] and audio.spoken_words(None, 0.0) is None       # an older Kokoro gives no tokens
+    for broken in (dict(start_ts=None), dict(end_ts="soon"), dict(start_ts=float("nan")), dict(start_ts=2.0, end_ts=1.0), dict(start_ts=True)):
+        token = Token(**{"text": "word", "whitespace": " ", "start_ts": 0.0, "end_ts": 0.5, **broken})
+        assert audio.spoken_words([said[0], token], 0.0) is None, broken   # one word without a time: the take has none
+    assert audio.spoken_words([Token(text="bare")], 0.0) is None           # a token with no times at all
+    assert audio.spoken_words([said[4], said[0]], 0.0) is None             # words that run backwards
+
+
+# ---------- Captions: on the film ----------
+
+SMALL_FRAME = (320, 180)
+BAND, TOP = (0.55, 1.0), (0.0, 0.5)          # where a caption sits in the frame, and where none does, as shares of its height
+DARK = (24, 24, 48)
+
+
+def film_frames(ffmpeg, path, size=SMALL_FRAME):
+    """Every frame of a film as red, green and blue bytes, read with the BT.709 matrix a film is tagged with."""
+    raw = subprocess.run([ffmpeg, "-v", "error", "-i", str(path), "-vf", "scale=in_color_matrix=bt709,format=rgb24",
+                          "-fps_mode", "passthrough", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    step = size[0] * size[1] * 3
+    return [raw[i:i + step] for i in range(0, len(raw) - step + 1, step)]
+
+
+def differing(a, b, rows=(0.0, 1.0), size=SMALL_FRAME, by=40):
+    """How many pixels of one frame differ from another's by more than `by`, between two heights of the frame."""
+    first, last = (int(share * size[1]) * size[0] * 3 for share in rows)
+    return sum(1 for i in range(first, last, 3) if max(abs(a[i] - b[i]), abs(a[i + 1] - b[i + 1]), abs(a[i + 2] - b[i + 2])) > by)
+
+
+def coloured_pixels(frame, rows=BAND, size=SMALL_FRAME):
+    """(gold, white) pixels between two heights of a frame: the colours of a karaoke word once sung and before."""
+    first, last = (int(share * size[1]) * size[0] * 3 for share in rows)
+    gold = sum(1 for i in range(first, last, 3) if frame[i] > 180 and frame[i + 1] > 130 and frame[i + 2] < 110)
+    white = sum(1 for i in range(first, last, 3) if min(frame[i:i + 3]) > 180)
+    return gold, white
+
+
+def captioned_frames(ffmpeg, plain_path, path):
+    """The numbers of the frames on which a film differs from the same film cut without captions."""
+    return [n for n, (a, b) in enumerate(zip(film_frames(ffmpeg, plain_path), film_frames(ffmpeg, path))) if differing(a, b) > 0]
+
+
+def without_subtitle_filter(monkeypatch):
+    """Make the studio believe this ffmpeg cannot draw subtitles, so it draws the captions itself."""
+    import movie
+
+    monkeypatch.setattr(movie, "caption_filter", lambda ff: None)
+
+
+def test_a_caption_is_on_the_film_for_its_own_time_and_no_longer(client, ffmpeg):
+    red = coloured(client, (128, 32, 32))
+    clips = [{"id": red, "hold": 3}]
+    plain, plain_path = cut_film(client, clips=clips)
+    film, path = cut_film(client, clips=clips, captions={"style": "clean", "lines": [{"text": "Sun come up", "start": 0.5, "end": 1.8}]})
+    assert film["captions"] == {"style": "clean", "lines": [{"start": 0.5, "end": 1.8, "text": "Sun come up", "words": []}]}
+    assert "note" not in film and plain["captions"] is None
+    before, after = film_frames(ffmpeg, plain_path), film_frames(ffmpeg, path)
+    assert differing(before[24], after[24], BAND) > 150             # one second in, the caption band has changed
+    assert differing(before[24], after[24], TOP) == 0               # and nothing above it has
+    assert differing(before[5], after[5]) == 0 and differing(before[60], after[60]) == 0     # not at 0.2 s, and not at 2.5 s
+    shown_on = [n for n, (a, b) in enumerate(zip(before, after)) if differing(a, b) > 0]
+    assert shown_on == list(range(12, 44))                           # from the frame at 0.5 s to the last one before 1.8 s
+    # The film is as long as it was, to the frame and to the sample, and its picture is still BT.709 and says so.
+    assert len(after) == len(before) == 72 and len(pcm(ffmpeg, path)) == len(pcm(ffmpeg, plain_path))
+    assert says_bt709(ffmpeg, path) and near(shown(ffmpeg, path, 1.0), shown(ffmpeg, plain_path, 1.0), by=2)
+
+
+def test_karaoke_fills_a_line_word_by_word(client, ffmpeg):
+    dark = coloured(client, DARK)
+    clips = [{"id": dark, "hold": 4}]
+    sung = {"start": 2.0, "end": 4.0, "words": [{"text": "wait", "start": 3.0, "end": 3.3}, {"text": "then", "start": 3.3, "end": 3.6},
+                                                 {"text": "sing", "start": 3.6, "end": 3.95}]}
+    film, path = cut_film(client, clips=clips, captions={"style": "karaoke", "lines": [{"text": "la la la la", "start": 0.4, "end": 1.6}, sung]})
+    frames = film_frames(ffmpeg, path)
+    early, middle, late = (coloured_pixels(frames[n]) for n in (12, 24, 36))      # 0.5, 1.0 and 1.5 s into a line of four equal words
+    assert 0 < early[0] < middle[0] < late[0] and early[1] > middle[1] > late[1] > 0    # gold grows as white shrinks
+    assert coloured_pixels(frames[4]) == (0, 0) and coloured_pixels(frames[42]) == (0, 0)   # and nothing before or between the lines
+    # A line whose first word comes a second after the line does: it is up, all white, until that word is sung.
+    waiting, first, second, third = (coloured_pixels(frames[n]) for n in (60, 78, 85, 94))
+    assert waiting[0] == 0 and waiting[1] > 100 and 0 < first[0] < second[0] < third[0]
+    assert film["captions"]["lines"][1]["text"] == "wait then sing"
+    plain, plain_path = cut_film(client, clips=clips, captions={"style": "clean", "lines": [{"text": "la la la la", "start": 0.4, "end": 1.6}]})
+    assert coloured_pixels(film_frames(ffmpeg, plain_path)[24])[0] == 0             # the Clean style has no gold in it
+
+
+@pytest.mark.parametrize("extra", [
+    {},                                                                   # the clips' own sound and nothing else
+    {"music": True},                                                      # a mix beside the picture
+    {"music": True, "loudness": "music"},                                 # a levelled film
+    {"music": True, "film_fade_in": 0.5, "film_fade_out": 1.0},           # a film that fades
+    {"transition": "fade", "transition_seconds": 0.5},                    # clips that are blended
+    {"title": "Harbour", "title_card": True, "credits": "Made here", "mute_clips": True},
+])
+def test_a_captioned_film_is_exactly_as_long_as_the_same_film_without(client, ffmpeg, extra):
+    extra = dict(extra)
+    if extra.pop("music", None):
+        extra["music"] = send(client, "audio", tone_wav(seconds=6.0, freq=660.0), "song.wav").get_json()["id"]
+    clips = [{"id": coloured(client, "red"), "hold": 2}, {"id": coloured(client, "blue"), "hold": 2.5}]
+    lines = [{"text": "Sun come up", "start": 0.5, "end": 1.8}, {"text": "on the harbour wall", "start": 2.0, "end": 4.0}]
+    plain, plain_path = cut_film(client, clips=clips, **extra)
+    film, path = cut_film(client, clips=clips, **extra, captions={"style": "lower-third", "lines": lines})
+    assert frame_count(ffmpeg, path) == frame_count(ffmpeg, plain_path)
+    assert pcm(ffmpeg, path) == pcm(ffmpeg, plain_path) and film["seconds"] == plain["seconds"]      # the same sound, sample for sample
+    assert film.get("lufs") == plain.get("lufs") and film.get("note") == plain.get("note")
+    assert len(captioned_frames(ffmpeg, plain_path, path)) > 40 and says_bt709(ffmpeg, path)
+
+
+def test_captions_go_over_the_look_and_under_the_film_fade(client, ffmpeg):
+    red = coloured(client, "red")
+    body = dict(clips=[{"id": red, "hold": 4}], look="mono", film_fade_out=1.0)
+    plain, plain_path = cut_film(client, **body)
+    film, path = cut_film(client, **body, captions={"style": "karaoke", "lines": [{"text": "roll camera roll", "start": 0.5, "end": 1.5},
+                                                                                 {"text": "to the very end", "start": 2.0, "end": 4.0}]})
+    frames, bare = film_frames(ffmpeg, path), film_frames(ffmpeg, plain_path)
+    assert coloured_pixels(frames[34])[0] > 50                       # the picture went grey under the look; the caption is still gold
+    assert max(frames[34][i + 2] for i in range(0, 300, 3)) - min(frames[34][i] for i in range(0, 300, 3)) <= 8      # grey it is
+    assert differing(frames[60], bare[60], BAND) > 150               # the last line is up before the fade
+    assert differing(frames[90], bare[90], BAND) > 0 and max(frames[-1]) <= 16      # and goes to black with the film
+
+
+def test_captions_from_a_voiceover_are_up_while_the_voice_is_heard(client, ffmpeg):
+    script = "The tide was rising. Nobody on the quay had noticed yet."
+    voice = make(client, model="kokoro", prompt=script)
+    dark = coloured(client, DARK)
+    body = dict(clips=[{"id": dark, "hold": 6}], voice=voice["id"], voice_start=1.0)
+    plain, plain_path = cut_film(client, **body)
+    film, path = cut_film(client, **body, captions={"style": "karaoke", "from_voice": True})
+    lines = film["captions"]["lines"]
+    assert film["captions"]["from_voice"] is True and film["placeholder"] is True and "words" not in film["captions"]
+    assert [line["text"] for line in lines] == ["The tide was rising.", "Nobody on the quay had noticed yet."]      # a line to a sentence
+    spoken = [word for line in lines for word in line["words"]]
+    assert [word["text"] for word in spoken] == script.split()
+    assert [word["start"] for word in spoken] == [round(word["start"] + 1.0, 3) for word in voice["words"]]        # moved to where the voice starts
+    frames, bare = film_frames(ffmpeg, path), film_frames(ffmpeg, plain_path)
+    samples, rate = wav_samples(made_wav(ffmpeg, path))
+    assert differing(frames[12], bare[12]) == 0 and heard(samples, rate, 0.0, 0.95) < 0.01      # before the voice: no caption, no sound
+    for word in spoken:
+        frame = int((word["start"] + word["end"]) / 2 * 24)
+        assert differing(frames[frame], bare[frame], BAND) > 100, word                # the caption is up
+        assert heard(samples, rate, word["start"] + 0.02, word["end"]) > 0.05, word    # while this word is heard
+    assert coloured_pixels(frames[int(spoken[2]["end"] * 24)])[0] > coloured_pixels(frames[int(spoken[0]["end"] * 24)])[0] > 0
+    after = int((lines[-1]["end"] + 0.5) * 24)
+    assert differing(frames[after], bare[after]) == 0                  # and comes down when the voice has finished
+    # With a title card the voice waits for the card, and the captions wait with it.
+    carded, _ = cut_film(client, clips=[{"id": dark, "hold": 6}], voice=voice["id"], title="Harbour", title_card=True,
+                         captions={"from_voice": True})
+    assert carded["captions"]["lines"][0]["start"] == round(3.0 + voice["words"][0]["start"], 3) and carded["captions"]["style"] == "clean"
+    # A voice that starts after the film has ended is not heard, so there is nothing to caption, and the card says so.
+    late, late_path = cut_film(client, clips=[{"id": dark, "hold": 2}], voice=voice["id"], voice_start=5, captions={"from_voice": True})
+    assert late["captions"]["lines"] == [] and "no captions" in late["note"]
+    assert client.get(f"/api/jobs/{late['id']}/captions.srt").status_code == 404
+
+
+def test_lines_tapped_to_a_voiceover_follow_it_to_where_the_film_puts_it(client, ffmpeg):
+    import captions
+
+    voice = make(client, model="kokoro", prompt="The tide was rising.")
+    dark = coloured(client, DARK)
+    tapped = [{"text": "The tide", "start": 0.25, "end": 1.0, "words": [{"text": "The", "start": 0.25, "end": 0.5}, {"text": "tide", "start": 0.5, "end": 1.0}]},
+              {"text": "was rising", "start": 1.0, "end": 1.5}]
+    body = dict(clips=[{"id": dark, "hold": 5}], voice=voice["id"], voice_start=2.0)
+    plain, plain_path = cut_film(client, **body)
+    film, path = cut_film(client, **body, captions={"lines": tapped, "timed_to": "voice"})
+    assert film["captions"]["timed_to"] == "voice" and film["captions"]["voice_at"] == 2.0
+    assert film["captions"]["lines"] == captions.shift(captions.check(tapped)[0], 2.0)
+    assert [(line["start"], line["end"]) for line in film["captions"]["lines"]] == [(2.25, 3.0), (3.0, 3.5)]
+    assert film["captions"]["lines"][0]["words"][1] == {"text": "tide", "start": 2.5, "end": 3.0}
+    assert captioned_frames(ffmpeg, plain_path, path) == list(range(54, 84))          # 2.25 s to 3.5 s of the film
+    assert "00:00:02,250 --> 00:00:03,000" in client.get(f"/api/jobs/{film['id']}/captions.srt").get_data(as_text=True)
+    # Counted from the film's start, the same lines stay where they were sent; with a title card the voice waits three seconds.
+    film, path = cut_film(client, **body, captions={"lines": tapped, "timed_to": "film"})
+    assert film["captions"]["lines"][0]["start"] == 0.25 and "timed_to" not in film["captions"]
+    carded, _ = cut_film(client, clips=[{"id": dark, "hold": 5}], voice=voice["id"], title="Harbour", title_card=True,
+                         captions={"lines": tapped, "timed_to": "voice"})
+    assert carded["captions"]["voice_at"] == 3.0 and carded["captions"]["lines"][0]["start"] == 3.25
+    for sent, word in (({"lines": tapped, "timed_to": "music"}, "film or voice"), ({"lines": tapped, "timed_to": ["voice"]}, "film or voice")):
+        res = client.post("/api/movie", json={"clips": [dark], "voice": voice["id"], "captions": sent})
+        assert res.status_code == 400 and word in res.get_json()["error"]
+    res = client.post("/api/movie", json={"clips": [dark], "captions": {"lines": tapped, "timed_to": "voice"}})
+    assert res.status_code == 400 and "need a voiceover" in res.get_json()["error"]
+    res = client.post("/api/movie", json={"clips": [dark], "captions": {"lines": ["no times"], "timed_to": "voice"}})
+    assert res.status_code == 202                                     # lines with no times are on no clock
+
+
+def made_wav(ffmpeg, path):
+    """A film's sound as a 16-bit mono WAV held in memory."""
+    return subprocess.run([ffmpeg, "-v", "error", "-i", str(path), "-ac", "1", "-f", "wav", "-"], capture_output=True, check=True).stdout
+
+
+def test_untimed_caption_lines_are_spread_over_the_film_and_the_card_says_so(client, ffmpeg):
+    red = coloured(client, "red")
+    film, path = cut_film(client, clips=[{"id": red, "hold": 6}], title="Harbour", title_card=True, credits="Made here",
+                          captions={"lines": ["one", {"text": "two"}, "three"]})
+    assert film["captions"]["spread"] is True and "spread evenly" in film["note"]
+    assert [(line["start"], line["end"], line["text"]) for line in film["captions"]["lines"]] == [
+        (3.0, 5.0, "one"), (5.0, 7.0, "two"), (7.0, 9.0, "three")]    # between the title card and the credits
+    late, _ = cut_film(client, clips=[{"id": red, "hold": 2}], captions={"lines": [
+        {"text": "seen", "start": 0, "end": 1}, {"text": "unseen", "start": 5, "end": 6}, {"text": "nor this", "start": 7, "end": 8}]})
+    assert "2 caption lines start after the film ends" in late["note"] and len(late["captions"]["lines"]) == 3     # kept, and said
+
+
+@pytest.mark.parametrize("style", ["clean", "karaoke", "lower-third"])
+def test_without_a_subtitle_filter_the_studio_draws_the_captions_itself(client, ffmpeg, monkeypatch, style):
+    red = coloured(client, (128, 32, 32))
+    clips = [{"id": red, "hold": 3}]
+    plain, plain_path = cut_film(client, clips=clips)
+    without_subtitle_filter(monkeypatch)
+    assert client.get("/api/config").get_json()["captions"]["filter"] is None
+    assert client.get("/api/config").get_json()["ready"]["caption_filter"] is False
+    # The last line begins and ends between two frames, so it is never up.
+    lines = [{"text": "Sun come up", "start": 0.5, "end": 1.8}, {"text": "on the wall", "start": 1.8, "end": 2.2}, {"text": "gone", "start": 2.21, "end": 2.24}]
+    film, path = cut_film(client, clips=clips, captions={"style": style, "lines": lines})
+    assert "drew the captions itself" in film["note"] and ("one by one" in film["note"]) == (style == "karaoke")
+    before, after = film_frames(ffmpeg, plain_path), film_frames(ffmpeg, path)
+    assert differing(before[24], after[24], BAND) > 150 and differing(before[24], after[24], TOP) == 0
+    assert differing(before[5], after[5]) == 0 and differing(before[60], after[60]) == 0
+    shown_on = [n for n, (a, b) in enumerate(zip(before, after)) if differing(a, b) > 0]
+    assert shown_on == list(range(12, 53))                           # 0.5 s to 2.2 s, to the frame, as the subtitle filter has it
+    assert differing(after[40], after[48], BAND) > 50                # and the second line took the place of the first at 1.8 s
+    assert (coloured_pixels(after[24])[0] > 50) == (style == "karaoke")
+    assert len(after) == len(before) and len(pcm(ffmpeg, path)) == len(pcm(ffmpeg, plain_path))
+    assert says_bt709(ffmpeg, path) and near(shown(ffmpeg, path, 1.0), shown(ffmpeg, plain_path, 1.0), by=2)
+    faded, faded_path = cut_film(client, clips=clips, film_fade_out=1.0, loudness="music", captions={"style": style, "lines": lines[:2]})
+    assert frame_count(ffmpeg, faded_path) == 72 and max(film_frames(ffmpeg, faded_path)[-1]) <= 16      # in the other branches too
+
+
+def test_a_machine_with_no_fonts_still_gets_captions(client, tmp_path, ffmpeg, monkeypatch):
+    """The subtitle filter draws nothing when it finds no font, and says nothing. The studio has to notice."""
+    import movie
+
+    assert movie.caption_filter(ffmpeg) in ("ass", "subtitles")
+    empty = tmp_path / "no-fonts.conf"
+    empty.write_text('<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig></fontconfig>')
+    monkeypatch.setenv("FONTCONFIG_FILE", str(empty))
+    if movie.caption_filter(ffmpeg):
+        pytest.skip("this ffmpeg finds its fonts without fontconfig")
+    assert client.get("/api/config").get_json()["captions"]["filter"] is None
+    red = coloured(client, (128, 32, 32))
+    plain, plain_path = cut_film(client, clips=[{"id": red, "hold": 2}])
+    film, path = cut_film(client, clips=[{"id": red, "hold": 2}], captions={"lines": [{"text": "Sun come up", "start": 0.5, "end": 1.5}]})
+    assert captioned_frames(ffmpeg, plain_path, path) == list(range(12, 36)) and "drew the captions itself" in film["note"]
+    # A folder of fonts and the name of one of them is enough for the subtitle filter to draw again.
+    found = [os.path.join(folder, name) for folder, _, names in os.walk("/usr/share/fonts") for name in names if name == "DejaVuSans.ttf"]
+    if not found:
+        pytest.skip("no DejaVu Sans on this machine to offer as a font file")
+    fonts = tmp_path / "my fonts"
+    fonts.mkdir()
+    (fonts / "DejaVuSans.ttf").write_bytes(open(found[0], "rb").read())
+    monkeypatch.setenv("YARDI_FONT_DIR", str(fonts))
+    assert movie.caption_filter(ffmpeg) is None                       # a folder alone is not enough: the font has to be named
+    monkeypatch.setenv("YARDI_FONT", "DejaVu Sans")
+    assert movie.caption_filter(ffmpeg) in ("ass", "subtitles")
+    film, path = cut_film(client, clips=[{"id": red, "hold": 2}], captions={"lines": [{"text": "Sun come up", "start": 0.5, "end": 1.5}]})
+    assert captioned_frames(ffmpeg, plain_path, path) == list(range(12, 36)) and "note" not in film
+
+
+def commands_run(monkeypatch):
+    """Every command line the studio hands to a program from here on, with the folder it was run from."""
+    real, seen = subprocess.run, []
+
+    def run(args, *rest, **more):
+        seen.append(([str(arg) for arg in args], more.get("cwd")))
+        return real(args, *rest, **more)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    return seen
+
+
+def test_a_font_setting_that_cannot_be_used_is_left_out_and_the_card_says_why(client, tmp_path, ffmpeg, monkeypatch):
+    red = coloured(client, "red")
+    body = dict(clips=[{"id": red, "hold": 1}], captions={"lines": [{"text": "la", "start": 0, "end": 1}]})
+    awkward = tmp_path / "we ird,dir[1]:x"
+    awkward.mkdir()
+    for folder, word in ((tmp_path / "nowhere", "does not exist"), (awkward, "reads as part of a filter")):
+        monkeypatch.setenv("YARDI_FONT_DIR", str(folder))
+        seen = commands_run(monkeypatch)
+        film, _ = cut_film(client, **body)
+        assert word in film["note"] and not any("fontsdir" in arg for args, _ in seen for arg in args)
+        monkeypatch.undo()
+    plain = tmp_path / "my fonts"
+    plain.mkdir()
+    monkeypatch.setenv("YARDI_FONT_DIR", str(plain))
+    monkeypatch.setenv("YARDI_FONT", "Evil,99\nStyle: x")
+    seen = commands_run(monkeypatch)
+    film, path = cut_film(client, **body)
+    assert "not a plain font name" in film["note"] and "YARDI_FONT_DIR" not in film["note"]
+    assert any(arg == f"ass=filename=captions.ass:fontsdir={plain}" for args, _ in seen for arg in args) or movie_draws_itself()
+    assert frame_count(ffmpeg, path) == 24
+
+
+def movie_draws_itself():
+    import movie
+
+    return movie.caption_filter(movie.ffmpeg_path()) != "ass"
+
+
+@pytest.mark.parametrize("drawn_by", ["ffmpeg", "studio"])
+def test_hostile_caption_text_does_not_reach_ffmpeg_or_change_the_film(client, ffmpeg, monkeypatch, drawn_by):
+    dark = coloured(client, DARK)
+    clips = [{"id": dark, "hold": len(HOSTILE)}]
+    plain, plain_path = cut_film(client, clips=clips)
+    if drawn_by == "studio":
+        without_subtitle_filter(monkeypatch)
+    lines = [{"text": text, "start": n, "end": n + 0.5} for n, text in enumerate(HOSTILE)]      # each for half of its own second
+    seen = commands_run(monkeypatch)
+    film, path = cut_film(client, clips=clips, captions={"style": "karaoke", "lines": lines})
+    ran = list(seen)
+    monkeypatch.undo()
+    # Nothing a person typed is on any command line: the filter names a file the studio wrote, and ffmpeg is run from its folder.
+    for args, cwd in ran:
+        for arg in args:
+            assert not any(mark in arg for mark in ("forged", "p1", "an8", "Evil", "offset", "early", "Dialogue", "Style", "-->", "pair")), arg
+    filters = [(arg, cwd) for args, cwd in ran for arg in args if "captions." in arg]
+    wanted = "ass=filename=captions.ass" if drawn_by == "ffmpeg" else (
+        "movie=filename=captions.txt:f=concat,scale=out_color_matrix=bt709:out_range=tv,format=yuva420p[captions];[in][captions]overlay=0:0:format=yuv420")
+    assert [arg for arg, _ in filters] == [wanted] and "/.cut-" in filters[0][1].replace(os.sep, "/")
+    # The film has its structure: as long as before, each line up for its own half second and nothing in between.
+    before, after = film_frames(ffmpeg, plain_path), film_frames(ffmpeg, path)
+    assert len(after) == len(before) == 24 * len(HOSTILE) and len(pcm(ffmpeg, path)) == len(pcm(ffmpeg, plain_path))
+    assert [n for n, (a, b) in enumerate(zip(before, after)) if differing(a, b) > 0] == [
+        n * 24 + k for n in range(len(HOSTILE)) for k in range(12)]
+    for n in range(len(HOSTILE)):
+        assert differing(before[n * 24 + 6], after[n * 24 + 6], TOP) == 0, HOSTILE[n]    # no tag moved a line to the top
+        assert differing(before[n * 24 + 6], after[n * 24 + 6]) < 6000, HOSTILE[n]       # and no drawing filled the frame: 300 by 100 is 30,000
+    # The files to download are what the writers write from the same lines.
+    import captions
+
+    assert film["captions"]["lines"] == captions.check(lines)[0]
+    for kind, write in captions.WRITERS.items():
+        assert client.get(f"/api/jobs/{film['id']}/captions.{kind}").get_data(as_text=True) == write(film["captions"]["lines"])
+
+
+def test_captions_come_as_files_that_media_never_serves(client, ffmpeg):
+    import captions
+
+    red = coloured(client, "red")
+    film, _ = cut_film(client, clips=[{"id": red, "hold": 3}], captions={"style": "karaoke", "lines": SONG[:1] + [
+        {"start": 2.0, "end": 3.0, "words": [{"text": "on", "start": 2.0, "end": 2.5}, {"text": "the wall", "start": 2.5, "end": 3.0}]}]})
+    track = film["captions"]["lines"]
+    kinds = {"srt": "application/x-subrip; charset=utf-8", "lrc": "text/plain; charset=utf-8", "vtt": "text/vtt; charset=utf-8"}
+    for kind, write in (("srt", captions.write_srt), ("lrc", captions.write_lrc), ("vtt", captions.write_vtt)):
+        res = client.get(f"/api/jobs/{film['id']}/captions.{kind}")
+        assert res.status_code == 200 and res.get_data(as_text=True) == write(track)
+        assert res.headers["Content-Type"] == kinds[kind]
+        assert res.headers["Content-Disposition"] == f'attachment; filename="{film["id"]}.{kind}"'     # a name the studio chose
+        assert client.get(f"/media/{film['id']}.{kind}").status_code == 404                           # not a file under /media
+    assert "<00:02.50>the wall<00:03.00>" in client.get(f"/api/jobs/{film['id']}/captions.lrc").get_data(as_text=True)
+    assert not [name for name in os.listdir(client.application.config["YARDI_OUT"]) if name.endswith((".srt", ".lrc", ".vtt", ".ass"))]
+    bare, _ = cut_film(client, clips=[red])
+    for path in (f"/api/jobs/{film['id']}/captions.ass", f"/api/jobs/{film['id']}/captions.srt.exe", f"/api/jobs/{film['id']}/captions.SRT",
+                 f"/api/jobs/{bare['id']}/captions.srt", f"/api/jobs/{red}/captions.srt", "/api/jobs/nobody/captions.srt"):
+        res = client.get(path)
+        assert res.status_code == 404 and res.get_json()["error"], path
+    assert client.get(f"/api/jobs/{film['id']}/captions.").status_code == 404
+
+
+def test_a_captions_file_can_be_read_for_the_page(client):
+    import captions
+
+    def read(data, name="lyrics.srt", field="captions"):
+        return client.post("/api/captions/read", data={field: (io.BytesIO(data), name)}, content_type="multipart/form-data")
+
+    lines_only = [dict(line, words=[]) for line in SONG]
+    assert read(captions.write_srt(SONG).encode()).get_json() == {"lines": lines_only}
+    assert read(captions.write_lrc(SONG).encode(), "song.txt").get_json() == {"lines": SONG}       # what is inside decides, not the name
+    for data, status, word in ((b"no times in here", 400, "No timed lines"), (b"x" * (captions.MAX_BYTES + 1), 413, "KB"),
+                               (bytes(range(256)), 400, "No timed lines")):
+        res = read(data)
+        assert res.status_code == status and word in res.get_json()["error"]
+    assert read(b"x", field="file").status_code == 400
+    assert client.post("/api/captions/read", json={"captions": "x"}).status_code == 400
+
+
+@pytest.mark.parametrize("sent, word", [
+    ("yes", "style and lines"), (["la"], "style and lines"), (True, "style and lines"), (7, "style and lines"),
+    ({"style": "comic", "lines": ["la"]}, "caption style"), ({"style": ["clean"], "lines": ["la"]}, "caption style"),
+    ({"style": "../../etc/passwd", "lines": ["la"]}, "caption style"),
+    ({"from_voice": "yes"}, "true or false"), ({"from_voice": 1}, "true or false"),
+    ({"from_voice": True, "lines": ["la"]}, "not both"),
+    ({"from_voice": True}, "need a voiceover"),
+    ({}, "at least one"), ({"style": "clean"}, "at least one"), ({"lines": []}, "at least one"), ({"from_voice": False}, "at least one"),
+    ({"lines": ["la"] * 501}, "up to 500"),
+    ({"lines": ["la " * 70]}, "longer than"),
+    ({"lines": [{"text": "la", "start": 1, "end": 1}]}, "start and an end"),
+    ({"lines": [{"text": "la", "start": 0, "end": int("9" * 400)}]}, "start and an end"),
+    ({"lines": [{"text": "la", "start": "soon", "end": 2}]}, "start and an end"),
+    ({"lines": [{"text": "a", "start": 0, "end": 2}, {"text": "b", "start": 1, "end": 3}]}, "in order"),
+    ({"lines": [{"start": 0, "end": 1, "words": [{"text": "la", "start": 0, "end": 2}]}]}, "inside the line"),
+    ({"lines": [{"text": "la", "start": 0, "end": 1, "words": {"text": "la"}}]}, "not a list"),
+])
+def test_captions_that_cannot_be_used_are_refused_with_a_reason(client, ffmpeg, sent, word):
+    red = coloured(client, "red")
+    res = client.post("/api/movie", json={"clips": [red], "captions": sent})
+    assert res.status_code == 400 and word in res.get_json()["error"], res.get_json()
+
+
+def test_caption_requests_that_json_itself_lets_through_are_refused(client, ffmpeg):
+    red = coloured(client, "red")
+    for number in ("NaN", "Infinity", "-Infinity", "1e999"):               # Python reads these as numbers that are not times
+        raw = '{"clips": ["%s"], "captions": {"lines": [{"text": "la", "start": 0, "end": %s}]}}' % (red, number)
+        res = client.post("/api/movie", data=raw, content_type="application/json")
+        assert res.status_code == 400 and "start and an end" in res.get_json()["error"], number
+    recording = send(client, "audio", tone_wav(seconds=1.0), "me.wav", speech="1").get_json()
+    res = client.post("/api/movie", json={"clips": [red], "voice": recording["id"], "captions": {"from_voice": True}})
+    assert res.status_code == 400 and "no word times" in res.get_json()["error"]       # a recording was never timed word by word
+    res = client.post("/api/movie", json={"clips": [red], "captions": None})
+    assert res.status_code == 202 and wait(client, res.get_json()["id"], timeout=60)["captions"] is None     # no captions is fine
+
+
+def test_config_says_how_captions_are_drawn(client, ffmpeg):
+    cfg = client.get("/api/config").get_json()
+    assert [style["id"] for style in cfg["captions"]["styles"]] == ["clean", "karaoke", "lower-third"]
+    assert [style["name"] for style in cfg["captions"]["styles"]] == ["Clean", "Karaoke", "Lower third"]
+    assert cfg["captions"]["filter"] in ("ass", "subtitles", None) and cfg["ready"]["caption_filter"] == bool(cfg["captions"]["filter"])
+    assert cfg["captions"]["max_lines"] == 500 and cfg["captions"]["max_chars"] == 200
+    assert cfg["captions"]["hold"] == 10.0 and cfg["captions"]["last"] == 4.0
+
+
+def test_an_ffmpeg_named_by_a_path_from_here_still_cuts_a_captioned_film(client, ffmpeg, monkeypatch):
+    """ffmpeg is run from the cut's own folder to read the captions, so a path counted from this folder must still find it."""
+    import movie
+
+    monkeypatch.setenv("YARDI_FFMPEG", os.path.relpath(ffmpeg))
+    assert os.path.isabs(movie.ffmpeg_path()) and os.path.samefile(movie.ffmpeg_path(), ffmpeg)
+    assert movie.caption_filter(movie.ffmpeg_path()) in ("ass", "subtitles")
+    red = coloured(client, "red")
+    film, path = cut_film(client, clips=[{"id": red, "hold": 1}], look="warm", captions={"lines": [{"text": "la", "start": 0, "end": 1}]})
+    assert "note" not in film and frame_count(ffmpeg, path) == 24

@@ -325,3 +325,33 @@ dialog#viewer form { margin-top: 8px; text-align: right; }
 
 /* Picture finish: the first clip, shown small with the chosen look on it */
 .look-preview { display: block; width: 160px; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+
+/* Captions: the lines with their times, and the row for tapping them to the sound */
+.cap-body { display: grid; gap: 8px; min-width: 0; }
+.cut-sound > .cap-body { margin-top: 8px; }
+.cap-body textarea { min-height: 84px; }
+.cap-btn {
+  border: 1px solid var(--accent); background: none; color: var(--accent); font: inherit; font-size: 13px;
+  border-radius: 8px; padding: 5px 12px; cursor: pointer;
+}
+.cap-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.cap-btn:disabled { opacity: .45; cursor: not-allowed; }
+.cap-tap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.cap-tap audio { flex: 1 1 220px; min-width: 0; max-width: 100%; height: 36px; }
+.cap-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 280px; overflow-y: auto; }
+.cap-line {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 6px; align-items: center;
+  padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px;
+}
+.cap-line[aria-current="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }      /* the line the next tap times */
+.cap-words { min-width: 0; overflow-wrap: anywhere; }
+.cap-time {
+  min-width: 64px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2);
+  color: var(--text); font: 12px ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.cap-line.late .cap-time { color: var(--bad); border-color: var(--bad); }      /* it starts before the line above it */
+.cap-nudge {
+  width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none;
+  color: var(--accent); font: inherit; cursor: pointer;
+}
+.cap-nudge:disabled { opacity: .35; cursor: not-allowed; }

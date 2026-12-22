@@ -41,6 +41,15 @@ your electricity.
   rich, muted or black and white. You can add a `.cube` colour file of your own,
   and a small picture shows the first clip with the look on it before you cut.
   See [Picture finish](#picture-finish).
+- **Captions**: the movie cut has a "Captions" section, off until you tick it.
+  Type or paste the lyrics or the script, one line per caption, then play the
+  soundtrack or the voiceover in the panel and press Space as each line starts.
+  A list shows each line's time, and the arrow keys or two small buttons move a
+  line by a tenth of a second. You can import an `.srt` or `.lrc` file instead,
+  or tick "Use the voiceover's words" for a voiceover made here. There are three
+  styles: Clean, Karaoke, where each word fills with colour as it is sung, and
+  Lower third. The captions are burned into the picture, and the film's card
+  offers them as `.srt` and `.lrc` files too. See [Captions](#captions).
 - **Bring your own song and footage**: press "Add your own" above the reel and
   choose one or more files from this computer. A song joins the reel as a music
   take, footage as a video take and a picture as an image take. From there they
@@ -269,6 +278,91 @@ choose its own join only through the API (`transition` and
 `transition_seconds` on a clip). Transitions and looks were measured on flat
 colours and test tones, not judged by eye on real footage.
 
+## Captions
+
+The "Captions" section of the movie cut puts lyrics or a script on the picture.
+It is off until you tick it.
+
+- **Lines.** Each line of the text box is one caption. A film holds up to 500
+  lines of up to 200 characters each.
+- **Timing.** A line gets its time in one of three ways: by tapping, from a file,
+  or from a voiceover's own word times.
+  - *Tap to time.* Play the soundtrack or the voiceover in the panel and press
+    Space, or the Tap button, as each line starts. A line stays up until the
+    next one starts, for at most 10 seconds, and the last line stays for 4.
+    Press a line's time to tap again from that line, or clear the times and
+    start over. With a time in focus, the left and right arrow keys move it by
+    a tenth of a second, as the two small buttons do. Either every line has a
+    time or none has: the page does not cut a film with some lines timed and
+    some not, or with a line that starts before the one above it.
+  - *From a file.* "Import .srt or .lrc" reads a file of up to 512 KB into the
+    list, with its times. The word marks of an `.lrc` file (`<00:12.50>`) are
+    kept as word times. An `.lrc` line has no end of its own, so it stays until
+    the next line, for at most 10 seconds. An `[offset:]` tag is not applied.
+  - *From the voiceover.* A voiceover made in this studio knows when each word
+    is spoken. "Use the voiceover's words" makes the lines from them: a line
+    ends with its sentence, or after about seven words or 42 characters. A
+    recording you added has no word times, so the box is not offered for it.
+  - Lines with no times at all are spread evenly between the title card and the
+    credits, as a first guess, and the film's card says so.
+- **Which clock.** Lines tapped to the soundtrack are counted from the start of
+  the film, where the soundtrack starts. Lines tapped to the voiceover are
+  counted from the start of the voiceover, and the cut moves them to wherever
+  the film puts the voice: after the title card, or at "Voiceover starts at".
+  The list says which it is.
+- **Styles.** Clean is white with a dark edge, at the bottom centre. Karaoke is
+  larger and bold, and each word fills with gold as it is sung. With word times,
+  from a voiceover or an `.lrc` file, each word fills over its own time.
+  Without them a line's time is shared among its words by their length. Lower
+  third is white on a dark plate at the bottom left.
+- **On the film.** Captions go on after any look and before the film's own fades,
+  so a look does not change their colour and they fade with the film. A
+  captioned film has exactly the frames and the sound of the same film without
+  captions. Burning them in encodes the picture once more, so a film whose
+  picture would have been copied takes longer to cut.
+- **Files.** The film's card has "Download .srt" and "Download .lrc". They, and
+  a `.vtt`, are written from the lines the film shows each time they are asked
+  for, under a name the studio chooses. They are not files on disk and `/media`
+  does not serve them. "Reuse" on the film puts its captions back in the panel.
+- **Fonts.** No font is bundled. The subtitle filter draws with the fonts this
+  machine has. `YARDI_FONT` names one of them. `YARDI_FONT_DIR` is a folder of
+  more font files, and a font in it is used when `YARDI_FONT` names its family.
+  A folder that does not exist, or whose path holds a character ffmpeg reads as
+  part of a filter (a colon, a comma, a quote, a bracket), is left out, and the
+  film's card says why.
+- **When ffmpeg cannot draw subtitles.** Once for each ffmpeg, the studio checks
+  that the `ass` or `subtitles` filter is listed and that it really draws a
+  caption: a listed filter that finds no font draws nothing and reports
+  nothing. When the check fails, the studio draws each line itself and lays it
+  over the film. That is a whole line at a time, so a Karaoke line is gold but
+  is not filled word by word, and the letters are Pillow's built-in font. The
+  film's card says so, and `/api/config` reports which way captions are drawn.
+  A machine with no fonts at all, as a small container can be, gets captions
+  this way until a font is installed or `YARDI_FONT_DIR` names a folder of them.
+- **What you type stays text.** The lines are written to a file in the cut's own
+  work folder, under a fixed name, and ffmpeg is run from that folder, so no
+  typed text is ever on a command line or in a filter. In the file, a curly
+  bracket becomes a round one and a backslash becomes a slash, because subtitle
+  renderers do not agree on how to escape them. In an `.lrc` download, square
+  brackets become round ones for the same reason.
+
+A request to `/api/movie` that leaves `captions` out gets none.
+
+Not covered: automatic lyric timing. The studio does not listen to a song and
+work out when each line is sung; that needs a speech model and is out of scope.
+Timing is by tapping, by import, or from a voiceover's own word times. The code
+that reads Kokoro's word times was written from the `kokoro` 0.7 package and
+tried against stand-in tokens only, since the weights are not here. If Kokoro
+gives no usable times, the voiceover simply has no word times. The placeholder
+voice's word times are exact. A film has one caption style, and a line has no
+position or colour of its own. The captions are part of the picture: the MP4
+carries no subtitle track that a player could turn off. The subtitle filter
+works out caption colours with the BT.601 matrix on a BT.709 picture, so the
+gold was measured as about (247, 191, 35) where (247, 198, 35) was asked for;
+the picture under the captions is not changed. Right-to-left and joined scripts
+depend on the ffmpeg build and the fonts installed, and were not tried. Tapping
+was checked in Chromium against a click track, not by people against songs.
+
 ## Arena
 
 The arena is a blind test between the models installed on your machine, in the
@@ -338,6 +432,8 @@ CPU offload on; LTX-2 wants more.
 | `YARDI_CPU_OFFLOAD` | `1`           | `0` keeps the whole pipeline on the GPU (more VRAM)  |
 | `YARDI_MAX_QUEUE`   | `200`         | Takes allowed to wait at once (protects the machine; not a usage cap) |
 | `YARDI_FFMPEG`      | auto          | Path to a specific ffmpeg binary for movie cuts      |
+| `YARDI_FONT`        | `Sans`        | The font family captions are drawn in, by name       |
+| `YARDI_FONT_DIR`    | not set       | A folder of font files to offer for captions as well; used when `YARDI_FONT` names one of them |
 
 The app has no login. It binds to localhost by default; put it behind your own
 authentication before exposing it to a network.
@@ -346,7 +442,7 @@ authentication before exposing it to a network.
 
 | Method | Path               | Purpose                                             |
 |--------|--------------------|-----------------------------------------------------|
-| GET    | `/api/config`      | Models, aspect ratios, active engine                |
+| GET    | `/api/config`      | Models, aspect ratios, active engine, and under `captions` the styles, the limits and the filter that draws them (`ass`, `subtitles`, or null when the studio draws them itself) |
 | POST   | `/api/generate`    | `{model, prompt, context, aspect, seconds, count, seed, negative_prompt, start_take}`; music adds `lyrics`, voice adds `voice` and `speed` |
 | POST   | `/api/battle`      | `{kind: "video" or "image", prompt, context, aspect, seconds, seed, start_take}` → two blind takes |
 | GET    | `/api/arena`       | Battles, newest first, and the leaderboard            |
@@ -357,7 +453,9 @@ authentication before exposing it to a network.
 | POST   | `/api/beat`        | `{style, bpm, bars, seed}` → a drum and bass beat as a music take |
 | POST   | `/api/jobs/<id>/master` | `{preset: "vocal", "music" or "music-quiet"}` → a mastered copy with its measured loudness |
 | POST   | `/api/jobs/<id>/last-frame` | A picture of the final frame of a finished video take |
-| POST   | `/api/movie`       | `{clips: [take ids], voice, music, music_volume, still_seconds, title}` → one MP4. Sound finish, all optional: `duck` (0 to 1, 0 is off), `fade_in` and `fade_out` (0 to 5 seconds), `voice_start` (0 to 600 seconds; left out, the voice starts when the title card ends), `mute_clips` (true or false), `loudness` ("off", "auto", "speech" or "music"). A levelled film carries `lufs`, `true_peak` and `target_lufs`. Picture finish, all optional: `transition` ("cut" or a name from `/api/config`), `transition_seconds` (0.2 to 2), `film_fade_in` and `film_fade_out` (0 to 5 seconds), `look` (a look id) |
+| POST   | `/api/movie`       | `{clips: [take ids], voice, music, music_volume, still_seconds, title}` → one MP4. Sound finish, all optional: `duck` (0 to 1, 0 is off), `fade_in` and `fade_out` (0 to 5 seconds), `voice_start` (0 to 600 seconds; left out, the voice starts when the title card ends), `mute_clips` (true or false), `loudness` ("off", "auto", "speech" or "music"). A levelled film carries `lufs`, `true_peak` and `target_lufs`. Picture finish, all optional: `transition` ("cut" or a name from `/api/config`), `transition_seconds` (0.2 to 2), `film_fade_in` and `film_fade_out` (0 to 5 seconds), `look` (a look id). Captions, optional: `captions` is `{style, lines}` or `{style, from_voice: true}`. `style` is "clean", "karaoke" or "lower-third". `lines` is up to 500 of `{text, start, end}` in seconds, in order and not overlapping, each with optional `words: [{text, start, end}]` inside the line; or lines of text alone, which are spread evenly. `timed_to: "voice"` counts the times from the start of the voiceover instead of the film. `from_voice` needs a voiceover that has word times. The film carries `captions: {style, lines}` as it shows them |
+| POST   | `/api/captions/read` | Multipart, one `.srt` or `.lrc` file in `captions` (up to 512 KB) → `{lines}` with their times. Nothing is kept |
+| GET    | `/api/jobs/<id>/captions.<srt, lrc or vtt>` | A finished film's captions as a file to download, named `<id>.<kind>` |
 | GET    | `/api/looks`       | The looks a film can take: the built-in ones, then the colour files added here |
 | POST   | `/api/looks`       | Multipart, one `.cube` file in `cube` (up to 16 MB): adds it as a look |
 | DELETE | `/api/looks/<id>`  | Remove a colour file that was added. The built-in looks stay |
@@ -383,7 +481,15 @@ black at each end of a fade and the colours under a look, and it checks that
 sound and picture are still together at the last clip of a film. It cuts films
 from footage stored four ways (BT.709 and BT.601, named and not) and checks the
 colours that come out, and it checks every cut of a twelve-clip film against
-its beat at four tempos. Two adversarial reviews found fourteen faults in the
+its beat at four tempos. For captions it reads the finished films back frame by
+frame: a caption is on the picture for its own time and on no other frame, a
+karaoke line turns gold word by word, a captioned film has the frames and the
+sound of the same film without, captions made from a placeholder voiceover are
+up while each word is heard, the studio's own drawing takes over when the
+subtitle filter is missing or finds no font, and hostile text changes neither
+the film nor a command line. The caption files are written, read back and
+compared. Tapping lines to a beat was checked on the page in Chromium, which
+the suite does not do. Two adversarial reviews found fourteen faults in the
 sound and picture finish; each has a test here that fails on the code as it was.
 The suite passes on ffmpeg 6.1 and on the ffmpeg 9.0 that `imageio-ffmpeg`
 bundles. The model paths have not

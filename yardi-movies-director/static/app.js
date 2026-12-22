@@ -229,6 +229,7 @@ function renderCut() {
   $("cutFadeRow").hidden = !cut.music;
   $("cutDuckAmount").disabled = !$("cutDuck").checked;
   showLookPreview();
+  renderCaptions();
 }
 
 /* ---------- Picture finish: transitions, film fades and looks ---------- */
@@ -323,21 +324,291 @@ function soundFinish(cut) {
 
 $("cutDuck").onchange = () => { $("cutDuckAmount").disabled = !$("cutDuck").checked; };
 
+/* ---------- Captions: the lines, their times, and tapping them to the sound ---------- */
+
+// The captions of the cut being built. `lines` holds one entry for each line of the text box, with
+// the second it starts at once it has one. `next` is the line the next tap times. `clock` says what
+// the times are counted from: the start of the film, or the start of the voiceover when the lines
+// were tapped to it. The film puts the voiceover where its cut says, so the server moves those.
+function captionsOf(cut) {
+  return cut.captions ||= { lines: [], next: 0, clock: "film" };
+}
+
+const untimed = (text) => ({ text, start: null, end: null, words: [] });
+const hundredths = (seconds) => Math.round(seconds * 100) / 100;
+const captionTexts = () => $("capText").value.split("\n").map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean);
+
+function clockTime(seconds) {
+  const t = hundredths(seconds);
+  return `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, "0")}`;
+}
+
+function captionStatus(text) {
+  $("capStatus").textContent = text || "";
+  $("capStatus").hidden = !text;
+}
+
+// The lines as the text box now has them, keeping the times already given. A reworded line keeps
+// its time. When lines were added or removed, a line keeps its time if its words are still there, in order.
+function syncCaptions() {
+  const caps = captionsOf(state.cut), texts = captionTexts(), old = caps.lines;
+  if (texts.length === old.length) {
+    caps.lines = texts.map((text, i) => (text === old[i].text ? old[i] : { ...old[i], text, words: [] }));
+  } else {
+    let from = 0;
+    caps.lines = texts.map((text) => {
+      const at = old.findIndex((line, i) => i >= from && line.text === text);
+      if (at < 0) return untimed(text);
+      from = at + 1;
+      return old[at];
+    });
+  }
+  const first = caps.lines.findIndex((line) => line.start == null);
+  caps.next = first < 0 ? caps.lines.length : first;
+  renderCaptions();
+}
+
+// The sounds of this cut that lines can be tapped to: [which, take id, what the page calls it].
+function tapSources(cut) {
+  return [["music", cut.music, "the soundtrack"], ["voice", cut.voice, "the voiceover"]].filter(([, id]) => id);
+}
+
+// One row of the list: the line's time, its words, and the two small buttons that move it.
+function captionLine(caps, line, i) {
+  const n = i + 1, has = line.start != null;
+  const above = caps.lines.slice(0, i).reverse().find((one) => one.start != null);
+  const late = has && above && line.start <= above.start;          // it would come up before the line above it
+  const time = el("button", { type: "button", className: "cap-time", textContent: has ? clockTime(line.start) : "no time" });
+  time.dataset.line = i;
+  time.dataset.part = "time";
+  time.setAttribute("aria-label", `Line ${n} ${has ? `starts at ${clockTime(line.start)}` : "has no time"}${late ? ", before the line above it" : ""}. Press to tap from this line.`);
+  time.onclick = () => { caps.next = i; renderCaptions({ line: i, part: "time" }); };
+  time.onkeydown = (e) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      nudgeCaption(i, e.key === "ArrowLeft" ? -0.1 : 0.1, "time");
+    } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      e.preventDefault();
+      $("capLines").querySelector(`[data-line="${i + (e.key === "ArrowUp" ? -1 : 1)}"][data-part="time"]`)?.focus();
+    }
+  };
+  const nudge = (part, by, sign) => {
+    const button = el("button", { type: "button", className: "cap-nudge", textContent: sign, disabled: !has });
+    button.dataset.line = i;
+    button.dataset.part = part;
+    button.setAttribute("aria-label", `Line ${n} a tenth of a second ${part}`);
+    button.onclick = () => nudgeCaption(i, by, part);
+    return button;
+  };
+  const row = el("li", { className: late ? "cap-line late" : "cap-line" }, time,
+    el("span", { className: "cap-words", textContent: line.text }), nudge("earlier", -0.1, "−"), nudge("later", 0.1, "+"));
+  if (i === caps.next) row.setAttribute("aria-current", "true");
+  return row;
+}
+
+// Draws the Captions group for the cut as it stands. `focus` names the control to put the keyboard
+// back on, because the list is built again each time: {line, part}.
+function renderCaptions(focus) {
+  const cut = state.cut, caps = captionsOf(cut), on = $("capOn").checked, player = $("capPlayer");
+  const voice = cut.voice ? state.jobs.get(cut.voice) : null;
+  const spoken = Boolean(voice && voice.words && voice.words.length);       // this voiceover knows when each word is said
+  $("capBody").hidden = !on;
+  $("capVoiceRow").hidden = !spoken;
+  if (!spoken) $("capVoice").checked = false;
+  $("capOwn").hidden = $("capVoice").checked;
+
+  const sources = tapSources(cut);
+  const source = sources.length > 1 ? sources.find(([which]) => which === $("capAgainst").value) : sources[0];
+  $("capAgainstField").hidden = sources.length < 2;
+  if (!source || !on || $("capVoice").checked) player.pause();
+  if (!source) {
+    player.removeAttribute("src");
+    delete player.dataset.take;
+  } else if (player.dataset.take !== source[1]) {       // set only when it changes, or the sound would start over
+    player.src = mediaUrl(state.jobs.get(source[1]));
+    player.dataset.take = source[1];
+    player.dataset.clock = source[0] === "voice" ? "voice" : "film";
+  }
+  const some = caps.lines.length > 0;
+  $("capTapRow").hidden = !source || !some;
+  $("capTapHint").hidden = !source || !some;
+  $("capNoSound").hidden = Boolean(source) || !some;
+  $("capSource").textContent = source ? source[2] : "the sound";
+  $("capPlay").textContent = player.paused ? "Play" : "Pause";
+  $("capTap").disabled = caps.next >= caps.lines.length;
+  const timed = caps.lines.filter((line) => line.start != null).length;
+  $("capCount").textContent = !some ? "" : `${caps.lines.length} line${caps.lines.length === 1 ? "" : "s"}, `
+    + (timed ? `${timed} timed` : "not timed")
+    + (timed && caps.clock === "voice" ? ". The times are counted from where the voiceover starts." : "");
+  $("capLines").replaceChildren(...caps.lines.map((line, i) => captionLine(caps, line, i)));
+  if (focus) $("capLines").querySelector(`[data-line="${focus.line}"][data-part="${focus.part}"]`)?.focus();
+}
+
+// Gives the next line the time the sound is at now.
+function tapCaption() {
+  const caps = captionsOf(state.cut), player = $("capPlayer");
+  if (!player.dataset.take || caps.next >= caps.lines.length) return;
+  if (player.dataset.clock !== caps.clock) {
+    // Times counted from the film's start and times counted from the voiceover's cannot share a list.
+    if (caps.lines.some((line) => line.start != null)) {
+      caps.lines = caps.lines.map((line) => untimed(line.text));
+      captionStatus("The earlier times were counted from another sound, so they were cleared.");
+    }
+    caps.clock = player.dataset.clock;
+  }
+  Object.assign(caps.lines[caps.next], { start: hundredths(player.currentTime), end: null, words: [] });
+  caps.next += 1;
+  const stay = document.activeElement === $("capTap");
+  renderCaptions();
+  if (stay && $("capTap").disabled) $("capPlay").focus();        // the last line is timed: the keyboard is not left on a dead button
+  $("capLines").children[Math.min(caps.next, caps.lines.length - 1)]?.scrollIntoView({ block: "nearest" });
+}
+
+// Moves a line a little earlier or later, with its end and its words if it was read from a file with them.
+function nudgeCaption(i, by, part) {
+  const line = captionsOf(state.cut).lines[i];
+  if (!line || line.start == null) return;
+  const to = Math.max(0, hundredths(line.start + by)), moved = to - line.start;
+  if (line.end != null) line.end = hundredths(line.end + moved);
+  line.words = line.words.map((word) => ({ ...word, start: hundredths(word.start + moved), end: hundredths(word.end + moved) }));
+  line.start = to;
+  renderCaptions({ line: i, part });
+}
+
+// The captions as the movie request takes them, or nothing when they are off. It throws with a plain
+// reason when the lines cannot be sent as they stand, so no film is cut with half its lines timed.
+function captionRequest(cut) {
+  if (!$("capOn").checked) return undefined;
+  const style = $("capStyle").value || "clean";
+  if ($("capVoice").checked) return { style, from_voice: true };
+  const caps = captionsOf(cut), lines = caps.lines, limits = state.config.captions;
+  if (!lines.length) throw new Error("Write the caption lines, one to a line, or turn Captions off.");
+  if (lines.length > limits.max_lines) throw new Error(`A film can hold up to ${limits.max_lines} caption lines. This one has ${lines.length}.`);
+  const long = lines.findIndex((line) => line.text.length > limits.max_chars);
+  if (long >= 0) throw new Error(`Caption line ${long + 1} is longer than ${limits.max_chars} characters. Break it in two.`);
+  if (lines.every((line) => line.start == null)) return { style, lines: lines.map((line) => ({ text: line.text })) };   // the film spreads them
+  const missing = lines.findIndex((line) => line.start == null);
+  if (missing >= 0) {
+    throw new Error(`Caption line ${missing + 1} has no time yet. Tap a time for every line, or clear the times and the lines are spread evenly.`);
+  }
+  if (caps.clock === "voice" && !cut.voice) {
+    throw new Error("These caption lines were tapped to the voiceover, and it is no longer in the movie. Put it back, or clear the times.");
+  }
+  const sent = lines.map((line, i) => {
+    const next = lines[i + 1];
+    if (next && next.start <= line.start) throw new Error(`Caption line ${i + 2} starts before the line above it. Move it later, or tap it again.`);
+    // A line stays up until the next one starts, though not for ever. A line read from a file keeps its own end.
+    const own = line.end != null && line.end > line.start && (!next || line.end <= next.start);
+    const end = own ? line.end : next ? Math.min(next.start, line.start + limits.hold) : line.start + limits.last;
+    const words = line.words.every((word) => word.start >= line.start && word.end <= end) ? line.words : [];
+    return { text: line.text, start: line.start, end: Math.round(end * 1000) / 1000, ...(words.length ? { words } : {}) };
+  });
+  return { style, lines: sent, ...(caps.clock === "voice" ? { timed_to: "voice" } : {}) };
+}
+
+// Puts a film's captions back in the panel, for Reuse. `cut` is the cut already rebuilt from the film.
+function restoreCaptions(job, cut) {
+  const had = job.captions, caps = captionsOf(cut);
+  $("capOn").checked = Boolean(had);
+  captionStatus("");
+  if (!had) { $("capText").value = ""; return; }
+  setOption($("capStyle"), had.style);
+  $("capVoice").checked = Boolean(had.from_voice);       // unticked again by renderCaptions() if that voiceover is gone
+  // Lines tapped to the voiceover are counted from its start again, so they follow it if it is moved.
+  const back = had.timed_to === "voice" && cut.voice ? had.voice_at || 0 : 0;
+  caps.clock = back || (had.timed_to === "voice" && cut.voice) ? "voice" : "film";
+  caps.lines = (had.lines || []).map((line) => (had.spread ? untimed(line.text) : {
+    text: line.text, start: hundredths(line.start - back), end: hundredths(line.end - back),
+    words: (line.words || []).map((word) => ({ ...word, start: hundredths(word.start - back), end: hundredths(word.end - back) })),
+  }));
+  caps.next = had.spread ? 0 : caps.lines.length;
+  $("capText").value = caps.lines.map((line) => line.text).join("\n");
+}
+
+function setupCaptions() {
+  const about = state.config.captions;
+  fillSelect($("capStyle"), about.styles.map((style) => [style.id, style.name]));
+  if (!about.filter) {
+    $("capHint").textContent += " This studio's ffmpeg cannot draw subtitles, so the studio draws each line itself, and a karaoke line is not filled word by word.";
+  }
+  $("capOn").onchange = () => renderCaptions();
+  $("capVoice").onchange = () => renderCaptions();
+  $("capAgainst").onchange = () => { $("capPlayer").pause(); renderCaptions(); };
+  $("capText").addEventListener("input", syncCaptions);
+  $("capTap").onclick = tapCaption;
+  $("capPlay").onclick = () => {
+    const player = $("capPlayer");
+    if (!player.paused) return player.pause();
+    player.play().catch((e) => captionStatus(`The sound could not be played: ${e.message}`));
+    if (!$("capTap").disabled) $("capTap").focus();       // so that Space taps from here on
+  };
+  $("capPlayer").onplay = $("capPlayer").onpause = () => { $("capPlay").textContent = $("capPlayer").paused ? "Play" : "Pause"; };
+  $("capAgain").onclick = () => {
+    const caps = captionsOf(state.cut), player = $("capPlayer");
+    caps.lines = caps.lines.map((line) => untimed(line.text));
+    caps.next = 0;
+    caps.clock = "film";
+    player.pause();
+    if (player.dataset.take) player.currentTime = 0;
+    captionStatus("");
+    renderCaptions();
+  };
+  $("capImport").onclick = () => $("capFile").click();
+  $("capFile").onchange = async () => {
+    const file = $("capFile").files[0];
+    $("capFile").value = "";
+    if (!file) return;
+    captionStatus("");
+    const form = new FormData();
+    form.append("captions", file);
+    try {
+      const { lines } = await api("/api/captions/read", { method: "POST", body: form });
+      Object.assign(captionsOf(state.cut), { lines, next: lines.length, clock: "film" });
+      $("capText").value = lines.map((line) => line.text).join("\n");
+      captionStatus(`${lines.length} line${lines.length === 1 ? "" : "s"} read from the file, with ${lines.length === 1 ? "its time" : "their times"}.`);
+      renderCaptions();
+    } catch (e) {
+      captionStatus(e.message);
+    }
+  };
+  // While the sound plays, Space taps from anywhere on the page that is not a control of its own:
+  // a text box still takes its space, and a button is still pressed by it.
+  document.addEventListener("keydown", (e) => {
+    if (e.code !== "Space" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if ($("capPlayer").paused || $("cut").hidden || $("capBody").hidden || $("capOwn").hidden || $("capTapRow").hidden) return;
+    if (e.target.closest && e.target.closest("textarea, input, select, button, a, audio, video, summary, dialog")) return;
+    e.preventDefault();          // or the page scrolls down a screen
+    tapCaption();
+  });
+}
+
 $("cutGo").onclick = async () => {
   showError("");
   const cut = state.cut;
+  let captions;
+  try {
+    captions = captionRequest(cut);
+  } catch (e) {
+    showError(e.message);
+    return $("cutCaptions").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
   $("cutGo").disabled = true;
   try {
     const job = await postJson("/api/movie", {
       clips: cut.clips.map((id) => ({ id, ...cut.timing[id] })), voice: cut.voice, music: cut.music,
       music_volume: cut.volume, title: $("cutTitle").value,
       title_card: $("cutTitleCard").checked, credits: $("cutCredits").value,
-      beat_sync: $("cutBeat").checked, ...soundFinish(cut), ...pictureFinish(),
+      beat_sync: $("cutBeat").checked, ...soundFinish(cut), ...pictureFinish(), captions,
     });
     state.jobs.set(job.id, job);
     state.cut = { clips: [], voice: null, music: null, volume: cut.volume, timing: {} };
     $("cutTitle").value = "";
     $("cutCredits").value = "";
+    // The captions were this film's own words, like its title: the next film starts without them.
+    $("capOn").checked = false;
+    $("capVoice").checked = false;
+    $("capText").value = "";
+    captionStatus("");
     renderCut();
     renderTakes();
   } catch (e) {
@@ -609,6 +880,8 @@ function takeCard(job, number) {
   if (job.kind === "movie" && job.transition && job.transition !== "cut") info.push(transitionName(job.transition) || "transitions");
   if (job.kind === "movie" && job.look && job.look !== "none") info.push(`${job.look_name || lookName(job.look) || "a removed"} look`);
   if (job.lufs != null) info.push(`${job.lufs} LUFS`, `peak ${job.true_peak} dBTP`);
+  const captioned = job.kind === "movie" && job.captions && job.captions.lines && job.captions.lines.length > 0;
+  if (captioned) info.push(`${job.captions.style === "karaoke" ? "karaoke " : ""}captions`);
   if (job.kind === "movie" && job.voice_file) info.push("voiceover");
   if (job.kind === "movie" && job.music_file) info.push("soundtrack");
   if (job.start_take) info.push("from start frame");
@@ -629,6 +902,12 @@ function takeCard(job, number) {
     button(job.kind === "voice" ? "Master vocal" : "Master", () => masterTake(job, job.kind === "voice" ? "vocal" : "music"));
   }
   if (src && done) tools.append(el("a", { href: src, download: job.file, textContent: "Download" }));
+  if (done && captioned) {
+    // The same lines as files, for a player or a site that shows captions of its own.
+    for (const kind of ["srt", "lrc"]) {
+      tools.append(el("a", { href: `/api/jobs/${job.id}/captions.${kind}`, download: `${job.id}.${kind}`, textContent: `Download .${kind}` }));
+    }
+  }
   if (!job.uploaded && !job.masked) button("Reuse", () => reuseTake(job));
   if (job.status !== "running") button(job.status === "queued" ? "Cancel" : "Delete", async () => {
     let result;
@@ -719,6 +998,7 @@ function reuseTake(job) {
     $("cutFilmFadeOut").value = job.film_fade_out || "";
     restore($("cutLook"), job.look || "none", "none", "look");
     showLookChoice();
+    restoreCaptions(job, state.cut);
     renderCut();
     showError(!gone.length ? "" : gone.length > 1
       ? "This film's transition and look are no longer in the studio, so they are set to plain here."
@@ -1036,6 +1316,7 @@ $("viewer").addEventListener("click", (event) => { if (event.target === $("viewe
   setupSpeech();
   setupBeatMaker();
   setupPictureFinish();
+  setupCaptions();
   updateContextCount();
   renderControls();
   renderCut();

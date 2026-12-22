@@ -14,6 +14,8 @@ import subprocess
 import tempfile
 from typing import Callable
 
+import captions
+
 FPS = 24
 MAX_SIDE = 1280
 AUDIO = ["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"]
@@ -32,7 +34,9 @@ def ffmpeg_path() -> str | None:
     """YARDI_FFMPEG, then ffmpeg on PATH, then the binary bundled with imageio-ffmpeg."""
     found = os.environ.get("YARDI_FFMPEG") or shutil.which("ffmpeg")
     if found:
-        return found
+        # A path with a folder in it is made whole. ffmpeg is run from a cut's own folder when a filter
+        # reads a file there, a colour table or the captions, and a path counted from here would not find it.
+        return os.path.abspath(found) if os.path.dirname(found) else found
     try:
         import imageio_ffmpeg
 
@@ -295,7 +299,8 @@ def fit_fades(fade_in: float, fade_out: float, length: float) -> tuple[float, fl
 
 
 def _write_levelled(ff: str, work: str, inputs: list[str], graph: str, length: float, target: float,
-                    final: str, tick: Callable[[], None], picture: tuple[str, ...] | list[str] = ("-c:v", "copy")) -> dict:
+                    final: str, tick: Callable[[], None], picture: tuple[str, ...] | list[str] = ("-c:v", "copy"),
+                    run_from: str | None = None) -> dict:
     """Write the film with its sound levelled to `target` LUFS. Returns what was measured.
 
     The whole film has to be heard before it can be turned up or down by one amount, so the mix is
@@ -305,7 +310,8 @@ def _write_levelled(ff: str, work: str, inputs: list[str], graph: str, length: f
     over FILM_PEAK the film is written once more with the limiter set that much lower.
     A silent film is written as it is and has no numbers. A film that could not be brought all the
     way to its target says why in "note".
-    `picture` says how the picture is written: copied, or filtered and encoded when the film fades.
+    `picture` says how the picture is written: copied, or filtered and encoded when the film fades
+    or has captions. `run_from` is the folder ffmpeg is run from when that filter names a file.
 
     This used to be a second loudnorm pass. For most music loudnorm could not apply one gain and
     fell back to a moving one, which turned the music up more before a voiceover than after it,
@@ -322,7 +328,7 @@ def _write_levelled(ff: str, work: str, inputs: list[str], graph: str, length: f
         _run(ff, [
             "-i", joined, "-i", mixed, "-map", "0:v", "-map", "1:a", *picture,
             *(["-af", levelling] if levelling else []), *AUDIO, *keep, "-movflags", "+faststart", final,
-        ])
+        ], run_from)
         after = measure(ff, final) if levelling else {}
         over = after.get("input_tp", FILM_PEAK) - FILM_PEAK
         if over <= 0:
@@ -651,6 +657,192 @@ def look_frame(ff: str, source: str, media: str, look: str | None, looks_dir: st
     return done.stdout if done.returncode == 0 and done.stdout[:4] == b"\x89PNG" else None
 
 
+# ---------- Captions ----------
+# A film's captions are written as an .ass file into the cut's own work folder, under these fixed
+# names, and ffmpeg is run from that folder. The filter string then holds a bare name and nothing
+# else: a path would have to be escaped, and a folder with a comma, a colon or a bracket in its
+# name made ffmpeg refuse the filter outright.
+CAPTIONS_FILE = "captions.ass"
+CAPTIONS_LIST = "captions.txt"         # the list of pictures, for an ffmpeg that cannot draw subtitles
+# A path that can be written into a filter as it is: letters, digits and a few plain marks, with no space at either end.
+PLAIN_PATH = re.compile(r"[\w./+@~-](?:[\w./ +@~-]*[\w./+@~-])?")
+STILL_RATE = 25                        # the rate ffmpeg reads a single picture at, which sets how finely a list of pictures is timed
+
+_draws: dict[tuple, str | None] = {}
+
+
+def caption_fonts() -> tuple[str, str | None, str]:
+    """The font captions are drawn in: (family name, folder of more fonts or None, a note for the film's card).
+
+    The subtitle filter finds fonts through fontconfig, so YARDI_FONT can name any font installed
+    on this machine. YARDI_FONT_DIR is a folder of font files to offer as well; a font in it is
+    used when YARDI_FONT names its family. The folder's path goes into the filter, so it is used
+    only when it exists and is plain enough to be written there unescaped. A setting that cannot
+    be used is ignored and the note says why. No font is bundled with the studio.
+    """
+    name, folder, notes = os.environ.get("YARDI_FONT") or "Sans", os.environ.get("YARDI_FONT_DIR") or None, []
+    if not captions.FONT_NAME.fullmatch(name):
+        name = "Sans"
+        notes.append("YARDI_FONT is not a plain font name, so the captions are in the usual font.")
+    if folder:
+        folder = os.path.abspath(folder)              # ffmpeg is run from the cut's own folder
+        if not os.path.isdir(folder):
+            folder = None
+            notes.append("The folder in YARDI_FONT_DIR does not exist, so its fonts were not used for the captions.")
+        elif not PLAIN_PATH.fullmatch(folder):
+            folder = None
+            notes.append("The path in YARDI_FONT_DIR holds a character that ffmpeg reads as part of a filter "
+                         "(a colon, a comma, a quote or the like), so its fonts were not used for the captions.")
+    return name, folder, " ".join(notes)
+
+
+def burn_filter(name: str, fonts_dir: str | None) -> str:
+    """The filter that draws CAPTIONS_FILE on the picture. `name` is "ass" or "subtitles", as caption_filter() found."""
+    return f"{name}=filename={CAPTIONS_FILE}" + (f":fontsdir={fonts_dir}" if fonts_dir else "")
+
+
+def _draws_text(ff: str, name: str, font: str, fonts_dir: str | None) -> bool:
+    """Whether this ffmpeg's subtitle filter really puts text on a frame: one caption is drawn on black and looked at."""
+    with tempfile.TemporaryDirectory(prefix="yardi-captions-") as work:
+        with open(os.path.join(work, CAPTIONS_FILE), "w", encoding="utf-8") as f:
+            f.write(captions.write_ass([{"start": 0.0, "end": 1.0, "text": "Ag", "words": []}], 160, 90, "clean", font))
+        try:
+            done = subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=160x90:r=1:d=1",
+                                   "-vf", burn_filter(name, fonts_dir), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                                  capture_output=True, timeout=60, cwd=work)
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+    return done.returncode == 0 and max(done.stdout, default=0) > 128
+
+
+def caption_filter(ff: str | None) -> str | None:
+    """The filter this ffmpeg burns captions in with: "ass", "subtitles", or None when it cannot.
+
+    It is asked once for each ffmpeg and font setting and the answer is kept, the way transitions()
+    asks about xfade. Being listed is not enough. Where the filter finds no font to draw with, it
+    runs, reports nothing wrong and draws nothing, and a film would come out with no captions and
+    no word of why. So a listed filter is also tried, and it counts only if text appears.
+    With None the film's captions are drawn by draw_captions() instead.
+    """
+    if not ff:
+        return None
+    font, fonts_dir, _ = caption_fonts()
+    key = (ff, font, fonts_dir, os.environ.get("FONTCONFIG_FILE"))
+    if key not in _draws:
+        try:
+            told = subprocess.run([ff, "-hide_banner", "-filters"], capture_output=True, text=True, timeout=30).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            told = ""
+        listed = set(re.findall(r"^\s*[A-Z.|]+\s+(\w+)\s+[AVN|]+->[AVN|]+\s", told, re.M))     # " .. ass   V->V   Render ASS ..."
+        _draws[key] = next((name for name in ("ass", "subtitles") if name in listed and _draws_text(ff, name, font, fonts_dir)), None)
+    return _draws[key]
+
+
+def _caption_picture(path: str, text: str, style: str, width: int, height: int) -> None:
+    """One caption line as a see-through PNG the size of the frame, drawn with Pillow in the style's place and colours.
+
+    It follows the styles in captions.py as closely as plain drawing allows: the same letter size
+    and margins, white letters with a dark edge at the bottom for Clean, gold for Karaoke, and
+    white on a dark plate at the left for Lower third. The whole line is one picture, so a
+    karaoke line is not filled word by word here.
+    """
+    from PIL import Image, ImageDraw, ImageFont
+
+    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    size = captions.text_size(style, width, height)
+    font = ImageFont.load_default(size=size)
+    plate = style == "lower-third"
+    side, up = round(width * (0.06 if plate else 0.05)), round(height * {"lower-third": 0.14, "karaoke": 0.08}.get(style, 0.06))
+    rows, row = [], ""
+    for word in text.split():
+        longer = f"{row} {word}".strip()
+        if row and draw.textlength(longer, font=font) > width - 2 * side:
+            rows.append(row)
+            row = word
+        else:
+            row = longer
+    text = "\n".join(rows + [row])
+    at, anchor = ((side, height - up), "ld") if plate else ((width / 2, height - up), "md")
+    edge = 0 if plate else max(1, round(size * 0.07))
+    if plate:
+        left, top, right, bottom = draw.multiline_textbbox(at, text, font=font, anchor=anchor, spacing=size // 4)
+        pad = round(size * 0.25)
+        draw.rectangle((left - pad, top - pad, right + pad, bottom + pad), fill=(16, 16, 16, 175))
+    draw.multiline_text(at, text, font=font, anchor=anchor, align="left" if plate else "center", spacing=size // 4,
+                        fill=(247, 198, 35, 255) if style == "karaoke" else (255, 255, 255, 255),
+                        stroke_width=edge, stroke_fill=(0, 0, 0, 255))
+    img.save(path)
+
+
+def draw_captions(work: str, track: list[dict], style: str, width: int, height: int) -> str:
+    """Captions for an ffmpeg that cannot draw subtitles. Returns the filter that lays them over the film, or "".
+
+    Each line is drawn as a see-through picture by _caption_picture(). The pictures are listed
+    in CAPTIONS_LIST with how long each one stays, with an empty picture wherever no line is up.
+    ffmpeg reads that list as one stream and one overlay lays it over the film, so a film of
+    five hundred lines costs no more to cut than a film of five. Every name in the list and in
+    the filter is chosen here, and ffmpeg is run from `work` to find them.
+
+    A line is up from the first frame at or after its start to the last frame before its end, as
+    the subtitle filter has it. ffmpeg times a single picture in twenty-fifths of a second and
+    the film runs at FPS, so each change is put on the latest twenty-fifth that is not after its
+    frame: the frame before it then still shows what came before.
+    """
+    from PIL import Image
+
+    spans = []                                    # (first frame, frame after the last, picture)
+    for line in track:
+        first, last = math.ceil(line["start"] * FPS - 1e-6), math.ceil(line["end"] * FPS - 1e-6)
+        if last > first and (not spans or first >= spans[-1][1]):          # a line shorter than a frame is never up
+            name = f"caption{len(spans):04d}.png"
+            _caption_picture(os.path.join(work, name), captions.clean(line["text"]), style, width, height)
+            spans.append((first, last, name))
+    if not spans:
+        return ""
+    Image.new("RGBA", (width, height), (0, 0, 0, 0)).save(os.path.join(work, "caption-none.png"))
+    changes = [] if spans[0][0] == 0 else [(0, "caption-none.png")]
+    for (first, last, name), after in zip(spans, spans[1:] + [None]):
+        changes.append((first, name))
+        if after is None or after[0] > last:
+            changes.append((last, "caption-none.png"))
+    rows = ["ffconcat version 1.0"]
+    for (frame, name), after in zip(changes, changes[1:] + [None]):
+        ticks = (after[0] * STILL_RATE // FPS - frame * STILL_RATE // FPS) if after else STILL_RATE
+        rows += [f"file {name}", f"duration {ticks / STILL_RATE:.6f}"]
+    rows.append("file caption-none.png")          # the list's last length counts only when a file follows it
+    with open(os.path.join(work, CAPTIONS_LIST), "w") as f:
+        f.write("\n".join(rows) + "\n")
+    # The pictures are red, green and blue. They are brought to the film's own matrix before they are laid over it.
+    return (f"movie=filename={CAPTIONS_LIST}:f=concat,scale={MATRIX},format=yuva420p[captions];"
+            f"[in][captions]overlay=0:0:format=yuv420")
+
+
+def caption_track(wanted: dict, voice_start: float, first: float, last: float, length: float) -> tuple[list[dict], str]:
+    """The lines a film's captions show, and what its card should say about them: (track, note).
+
+    Lines sent with their times are used as they are. Lines sent without are spread evenly from
+    `first` to `last`, the part of the film between the title card and the credits, as a first
+    guess. Lines made from the voiceover's own words, and lines whose times were counted from
+    the voiceover's start, are moved to where the voice starts in this film, which is only known
+    here. Lines made from the voiceover's words stop where the film does.
+    """
+    if wanted.get("from_voice"):
+        track = captions.from_words(wanted.get("words") or [], voice_start, length)
+        return track, "" if track else "The voiceover is not heard in this film, so it has no captions."
+    lines = wanted.get("lines") or []
+    if lines and lines[0].get("start") is None:
+        if not last > first:
+            first, last = 0.0, length
+        return (captions.spread([line["text"] for line in lines], first, last),
+                "The caption lines had no times, so they were spread evenly over the film. Tap them to the sound to time them.")
+    if wanted.get("timed_to") == "voice":
+        lines = captions.shift(lines, voice_start)
+    late = sum(1 for line in lines if line["start"] >= length)
+    return lines, ("" if not late else "A caption line starts after the film ends, so it is not seen." if late == 1 else
+                   f"{late} caption lines start after the film ends, so they are not seen.")
+
+
 def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float], None]) -> dict:
     out_dir = os.path.abspath(out_dir)             # ffmpeg is run from another folder when a colour table is used
     width, height = frame_size(job["width"], job["height"])
@@ -783,6 +975,7 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
             note = ("A transition was shortened or left out, because a clip beside it has too little footage for it." if short == 1 else
                     f"{short} transitions were shortened or left out, because the clips beside them have too little footage for them.")
         duck = (job.get("duck") or 0.0) if job.get("voice_file") and job.get("music_file") else 0.0
+        start = 0.0
         if job.get("voice_file"):
             voice = os.path.join(out_dir, job["voice_file"])
             # The voice waits for the title card to end, unless a start time was chosen.
@@ -818,21 +1011,50 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
             filters.append(music + "[music]")
             mix.append("[music]")
         measured = {}
+        # Captions go on the joined film: over any look, and under the film's own fades so that they fade with it.
+        burn, written = "", None
+        if job.get("captions"):
+            style = job["captions"].get("style") or "clean"
+            closing = clips[-1]["hold"] if job.get("credits") else 0.0
+            track, said = caption_track(job["captions"], start, opening, length - closing, length)
+            font, fonts_dir, font_note = caption_fonts()
+            drawer = caption_filter(ff)
+            if track and drawer:
+                with open(os.path.join(work, CAPTIONS_FILE), "w", encoding="utf-8") as f:
+                    f.write(captions.write_ass(track, width, height, style, font))
+                burn, said = burn_filter(drawer, fonts_dir), " ".join(part for part in (said, font_note) if part)
+            elif track:
+                burn = draw_captions(work, track, style, width, height)
+                said = " ".join(part for part in (said, (
+                    "This ffmpeg cannot draw subtitles, so the studio drew the captions itself, a line at a time."
+                    + (" The words are not filled in one by one." if style == "karaoke" else ""))) if part)
+            note = " ".join(part for part in (note, said) if part)
+            # What the film shows is kept with it: the lines as they were timed here, for Reuse and for the files to download.
+            written = {key: job["captions"][key] for key in ("from_voice", "timed_to") if job["captions"].get(key)}
+            written.update(style=style, lines=track)
+            if written.get("timed_to"):
+                written["voice_at"] = round(start, 3)      # so the page can count the lines from the voiceover again
+            if job["captions"].get("lines") and job["captions"]["lines"][0].get("start") is None:
+                written["spread"] = True
         # The film's own fades cover everything: the picture goes to black and the whole mix to silence.
-        # The picture is copied as it was joined unless it fades, and then it is encoded once more.
+        # The picture is copied as it was joined unless it fades or has captions, and then it is encoded once more.
         fading, hush = film_fades(job, length, pictures)
-        picture = ["-c:v", "copy"]
-        if fading:
+        picture, run_from = ["-c:v", "copy"], None
+        if burn or fading:
             # The frame count is given, or ffmpeg repeats the last frame to fill the moment by which the sound runs longer.
-            picture = ["-vf", fading, *VIDEO, *(["-frames:v", str(pictures)] if pictures else [])]
+            picture = ["-vf", ",".join(part for part in (burn, fading) if part), *VIDEO,
+                       *(["-frames:v", str(pictures)] if pictures else [])]
+            run_from = work if burn else None      # the captions are read from this cut's own folder
         mixing = f"{''.join(mix)}amix=inputs={len(mix)}:duration=first:normalize=0{hush}"
         if target is not None:
             filters.append(f"{mixing},{limiter(ff, -1.0)}[out]")
             marks = iter((len(clips) + 2, len(clips) + 3))           # the mix is rendered, then it is measured
             measured = _write_levelled(ff, work, inputs, ";".join(filters), length, target, final,
-                                       lambda: progress(next(marks) / steps), picture)
+                                       lambda: progress(next(marks) / steps), picture, run_from)
         elif len(mix) == 1 and not job.get("mute_clips") and not fading:
-            _run(ff, ["-i", joined, "-c:v", "copy", *AUDIO, "-movflags", "+faststart", final])
+            # The clips' own sound is the whole mix. It is written the same way with captions as without:
+            # only the picture is encoded once more, so the sound of a captioned film is the sound it had.
+            _run(ff, ["-i", joined, *picture, *AUDIO, "-movflags", "+faststart", final], run_from)
         else:
             # The mix is rendered on its own and then set beside the picture. Mixed in the same run that
             # copies the picture, ffmpeg closed the film when the picture ran out, before the mixer had
@@ -842,10 +1064,12 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
             _run(ff, [*inputs, "-filter_complex", ";".join(filters), "-map", "[out]",
                       "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", *keep, mixed])
             _run(ff, ["-i", joined, "-i", mixed, "-map", "0:v", "-map", "1:a", *picture, *AUDIO, *keep,
-                      "-movflags", "+faststart", final])
+                      "-movflags", "+faststart", final], run_from)
 
     levelling_note = measured.pop("note", "")          # why the film stopped short of its loudness target, if it did
     result = {"file": name, "media": "video", "seconds": round(length, 1), "width": width, "height": height, **measured}
+    if written:
+        result["captions"] = written
     if bpm:
         result["bpm"] = bpm
     elif job.get("beat_sync") and job.get("music_file"):

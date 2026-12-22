@@ -21,6 +21,7 @@ from flask import Flask, Request, Response, jsonify, request, send_from_director
 
 import arena
 import audio
+import captions
 import movie
 from engines import pick_engine
 from registry import ASPECTS, MODELS
@@ -191,6 +192,43 @@ def read_picture(body: dict, added_looks) -> tuple[dict, str | None]:
         return {}, "Choose a look: " + ", ".join(movie.LOOKS) + ", or a colour file you added."
     picture["look"] = look
     return picture, None
+
+
+def read_captions(body: dict) -> tuple[dict | None, str | None]:
+    """The captions of a movie: a style, and either the lines themselves or word that they come from the voiceover.
+
+    Left out, the film has none. The lines are checked one by one by captions.check(): how many,
+    how long, and every time a real number in order. Their times are counted from the start of
+    the film, or with timed_to "voice" from where the voiceover starts, which is how lines tapped
+    to a voiceover are timed; the cut moves those to the film's clock. With from_voice the lines
+    are made when the film is cut, from the word times the voice take carries; the caller adds
+    those, because it knows the take. Returns (captions, error); error is None when they are usable.
+    """
+    sent = body.get("captions")
+    if sent is None:
+        return None, None
+    if not isinstance(sent, dict):
+        return None, "Captions take a style and lines, or a style and from_voice."
+    style = sent.get("style") or "clean"
+    if not isinstance(style, str) or style not in captions.STYLES:
+        return None, "Choose a caption style: " + ", ".join(captions.STYLES) + "."
+    from_voice = sent.get("from_voice")
+    if from_voice is not None and not isinstance(from_voice, bool):
+        return None, "Captions from the voiceover takes true or false."
+    if from_voice:
+        if sent.get("lines"):
+            return None, "Send the caption lines or from_voice, not both."
+        return {"style": style, "from_voice": True}, None
+    clock = sent.get("timed_to") or "film"
+    if not isinstance(clock, str) or clock not in ("film", "voice"):
+        return None, "Caption times are counted from the start of the film or of the voiceover: timed_to takes film or voice."
+    track, problem = captions.check(sent.get("lines"))
+    if problem:
+        return None, problem
+    wanted = {"style": style, "lines": track}
+    if clock == "voice" and track[0].get("start") is not None:       # lines with no times are on no clock
+        wanted["timed_to"] = "voice"
+    return wanted, None
 
 
 class StudioRequest(Request):
@@ -376,7 +414,9 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             name=APP_NAME,
             engine=engine.name,
             engine_note=" ".join(notes),
-            ready={"visual": gpu, "music": gpu, "voice": audio.voice_ready(), "movie": bool(movie.ffmpeg_path())},
+            ready={"visual": gpu, "music": gpu, "voice": audio.voice_ready(), "movie": bool(movie.ffmpeg_path()),
+                   # Whether this ffmpeg's own subtitle filter draws captions. Without it the studio draws them, a line at a time.
+                   "caption_filter": bool(movie.caption_filter(movie.ffmpeg_path()))},
             models=[m.public() for m in MODELS.values()],
             beat_styles=[{"id": key, "name": style[0], "bpm": style[1], "rows": audio.style_rows(key)}
                          for key, style in audio.BEAT_STYLES.items()],
@@ -384,6 +424,13 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             # Only the transitions the installed ffmpeg lists are offered.
             transitions=[{"id": name, "name": movie.XFADES[name]} for name in movie.transitions(movie.ffmpeg_path())],
             looks=look_list(),
+            captions={
+                "styles": [{"id": key, "name": name} for key, name in captions.STYLES.items()],
+                "filter": movie.caption_filter(movie.ffmpeg_path()),          # "ass", "subtitles" or null
+                "max_lines": captions.MAX_LINES, "max_chars": captions.MAX_LINE_CHARS, "file_bytes": captions.MAX_BYTES,
+                # A line tapped on the page stays up until the next one starts, for at most `hold` seconds; the last for `last`.
+                "hold": captions.MAX_HOLD, "last": captions.LAST_SECONDS,
+            },
             aspects={kind: list(sizes) for kind, sizes in ASPECTS.items()},
             plan={"price": 0, "credits": "unlimited", "subscription": None},
             max_batch=MAX_BATCH,
@@ -607,6 +654,9 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             picture, problem = read_picture(body, set(looks))
         if problem:
             return jsonify(error=problem), 400
+        wanted, problem = read_captions(body)
+        if problem:
+            return jsonify(error=problem), 400
 
         with lock:
             def done(job_id, medias):
@@ -627,6 +677,16 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
                     tracks[key] = done(body[key], ("audio",))
                     if not tracks[key]:
                         return jsonify(error=f"That {key} take is no longer in the reel."), 400
+            if wanted and wanted.get("from_voice"):
+                # The voice take's own word times, copied now: the take may be deleted before the film is cut.
+                if "voice" not in tracks:
+                    return jsonify(error="Captions from the voiceover need a voiceover in the movie."), 400
+                if not tracks["voice"].get("words"):
+                    return jsonify(error="That voiceover has no word times, so captions cannot be made from it. "
+                                         "A voiceover made in this studio has them; a recording you added does not."), 400
+                wanted["words"] = [dict(word) for word in tracks["voice"]["words"]]
+            if wanted and wanted.get("timed_to") == "voice" and "voice" not in tracks:
+                return jsonify(error="Caption times counted from the voiceover need a voiceover in the movie."), 400
             if sum(1 for j in jobs.values() if j["status"] in ("queued", "running")) >= max_queue:
                 return jsonify(error="The render queue is full. Let a few takes finish first."), 429
             used = clips + list(tracks.values())
@@ -657,6 +717,8 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
                 **picture,
                 # The look's name is kept with the film, so its card can still say it after a colour file is removed.
                 "look_name": next((look["name"] for look in look_list() if look["id"] == picture["look"]), None),
+                # The captions as asked for. The cut puts in their place the lines as the film shows them.
+                "captions": wanted,
                 "placeholder": any(t.get("placeholder") for t in used),
                 "status": "queued", "progress": 0.0, "created": time.time(),
             }
@@ -831,6 +893,41 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
         # A take's file and a look's table never change, so the browser may keep the frame for a while.
         return Response(frame, mimetype="image/png", headers={"Cache-Control": "private, max-age=300"})
 
+    @app.post("/api/captions/read")
+    def read_captions_file():
+        """Read an .srt or .lrc file into caption lines for the page to show and time. Nothing is kept here."""
+        files = request.files.getlist("captions")
+        if len(files) != 1:
+            return jsonify(error="Choose one .srt or .lrc file."), 400
+        if sent_bytes(files[0]) > captions.MAX_BYTES:
+            return jsonify(error=f"A captions file can be up to {captions.MAX_BYTES // 1024} KB."), 413
+        track, problem = captions.read(files[0].stream.read())
+        if problem:
+            return jsonify(error=problem), 400
+        return jsonify(lines=track)
+
+    @app.get("/api/jobs/<job_id>/captions.<kind>")
+    def captions_file(job_id, kind):
+        """A film's captions as a file to download: .srt, .lrc or .vtt.
+
+        It is not a file on disk and /media does not serve it. The text is written here, each time,
+        from the track kept on the film, and the name it downloads under is the film's own id.
+        """
+        writer = captions.WRITERS.get(kind)
+        if writer is None:
+            return jsonify(error="Captions come as .srt, .lrc or .vtt."), 404
+        with lock:
+            job = jobs.get(job_id)
+            if job is None:
+                return jsonify(error="No such take."), 404
+            track = (job.get("captions") or {}).get("lines") if job["status"] == "done" and job.get("kind") == "movie" else None
+            name = f"{job['id']}.{kind}"
+        if not track:
+            return jsonify(error="This take has no captions."), 404
+        kinds = {"srt": "application/x-subrip", "vtt": "text/vtt", "lrc": "text/plain"}
+        return Response(writer(track), content_type=f"{kinds[kind]}; charset=utf-8", headers={
+            "Content-Disposition": f'attachment; filename="{name}"', "X-Content-Type-Options": "nosniff"})
+
     @app.errorhandler(413)
     def too_large(_error):
         return jsonify(error=f"Uploads are limited to {request.max_content_length // MB} MB."), 413
@@ -997,7 +1094,7 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
                 return jsonify(error="Only a finished music or voice take can be mastered."), 400
             source_path, kind = os.path.join(out_dir, src["file"]), src["kind"]
             prompt, placeholder, seconds = src["prompt"], bool(src.get("placeholder")), src.get("seconds")
-            known_bpm = src.get("beat_bpm")
+            known_bpm, words = src.get("beat_bpm"), src.get("words")
         new_id = uuid.uuid4().hex
         try:
             measured = movie.master(exe, source_path, os.path.join(out_dir, new_id + ".wav"), preset)
@@ -1014,6 +1111,8 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             job["seconds"] = seconds
         if known_bpm:
             job["beat_bpm"] = known_bpm       # mastering does not change the tempo
+        if words:
+            job["words"] = words              # nor when each word is spoken, so captions can still be made from it
         with lock:
             jobs[new_id] = job
             save_library()

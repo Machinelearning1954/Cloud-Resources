@@ -250,6 +250,46 @@
         <img id="cutLookPreview" class="look-preview" alt="" hidden>
         <p class="hint" id="cutLookHint">A look grades every clip the same way. The title card and the credits keep their own colours.</p>
       </fieldset>
+      <fieldset class="cut-sound" id="cutCaptions">
+        <legend>Captions</legend>
+        <div class="cut-row">
+          <label class="check"><input type="checkbox" id="capOn" aria-describedby="capHint"> <span>Put lyrics or captions on the film</span></label>
+          <label class="cut-field"><span>Style</span>
+            <select id="capStyle" aria-label="Caption style"></select></label>
+        </div>
+        <div class="cap-body" id="capBody" hidden>
+          <div class="cut-row" id="capVoiceRow" hidden>
+            <label class="check"><input type="checkbox" id="capVoice" aria-describedby="capVoiceHint"> <span>Use the voiceover's words</span></label>
+            <span class="hint" id="capVoiceHint">The voiceover knows when each word is spoken, so its captions need no timing.</span>
+          </div>
+          <div class="cap-body" id="capOwn">
+            <label class="field"><span>Lyrics or script <small>one line per caption</small></span>
+              <textarea id="capText" rows="4" spellcheck="true" aria-describedby="capCount"
+                placeholder="Sun come up on the harbour wall&#10;Roll, camera, roll"></textarea></label>
+            <div class="cut-row">
+              <button type="button" class="link" id="capImport">Import .srt or .lrc</button>
+              <input id="capFile" type="file" accept=".srt,.lrc,.vtt,.txt,text/plain" hidden aria-label="A captions file to import">
+              <span class="hint" id="capCount"></span>
+            </div>
+            <div class="cap-tap" id="capTapRow" hidden>
+              <label class="cut-field" id="capAgainstField" hidden><span>Tap to</span>
+                <select id="capAgainst" aria-label="The sound to tap the lines to">
+                  <option value="music">The soundtrack</option>
+                  <option value="voice">The voiceover</option>
+                </select></label>
+              <button type="button" class="cap-btn" id="capPlay" aria-describedby="capTapHint">Play</button>
+              <button type="button" class="cap-btn" id="capTap" aria-describedby="capTapHint">Tap</button>
+              <button type="button" class="link" id="capAgain">Clear the times and start again</button>
+              <audio id="capPlayer" controls preload="metadata" aria-label="The sound to time the lines against"></audio>
+            </div>
+            <p class="hint" id="capTapHint" hidden>Tap to time: play <span id="capSource">the sound</span> and press Space, or the Tap button, as each line starts. Press a line's time to tap from that line again. With a time in focus, the left and right arrow keys move it by a tenth of a second, as the small buttons do.</p>
+            <p class="hint" id="capNoSound" hidden>Add a soundtrack or a voiceover to tap the lines to it. Without times, the lines are spread evenly over the film.</p>
+            <p class="hint status" id="capStatus" role="status" hidden></p>
+            <ol class="cap-lines" id="capLines" aria-label="Caption lines and when each starts"></ol>
+          </div>
+        </div>
+        <p class="hint" id="capHint">Captions are burned into the picture, and the film's card offers them as .srt and .lrc files as well.</p>
+      </fieldset>
     </section>
     <div class="takes" id="takes"></div>
     <p class="empty" id="empty">No takes yet. Describe a scene and call “Action!”</p>
