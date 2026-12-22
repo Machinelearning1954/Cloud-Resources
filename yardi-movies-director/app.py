@@ -38,7 +38,7 @@ MAX_UPLOAD_SIDE = 2048
 MAX_MEDIA_BYTES = 500 * MB           # one sound or video file (a four-minute WAV is about 42 MB)
 MAX_SOUND_SECONDS = 15 * 60
 MAX_FOOTAGE_SECONDS = 5 * 60
-MAX_FOOTAGE_SIDE = 8192              # a larger frame can exhaust memory while it is decoded
+MAX_FOOTAGE_SIDE = movie.MAX_UPLOAD_SIDE   # a larger frame can exhaust memory while it is decoded
 NOT_MEDIA = ("That file is not sound or video this studio can read. "
              "It takes WAV, MP3, FLAC, OGG, M4A, MP4, MOV, MKV and WebM.")
 TRASH_SECONDS = 30       # how long a deleted take can be restored with Undo
@@ -571,6 +571,9 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             raw = os.path.join(work, "sent")
             sent.save(raw)
             found = movie.inspect(exe, raw)
+            too_large = f"Footage can be up to {MAX_FOOTAGE_SIDE} pixels on its longer side."
+            if found and found["too_big"]:
+                return jsonify(error=too_large), 400
             if not found or not (found["audio"] or found["video"]):
                 return jsonify(error=NOT_MEDIA), 400
             # The field is the browser's guess from the file name. What is inside the file decides:
@@ -583,7 +586,7 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             if found["seconds"] > limit:
                 return jsonify(error=f"That file runs for {clock(found['seconds'])}. {rule}"), 400
             if picture and max(found["width"], found["height"]) > MAX_FOOTAGE_SIDE:
-                return jsonify(error=f"Footage can be up to {MAX_FOOTAGE_SIDE} pixels on its longer side."), 400
+                return jsonify(error=too_large), 400
             name = job_id + (".mp4" if picture else ".wav")
             made = os.path.join(work, name)
             # The length in a file's header can be missing (recorders that write as they go leave it out)
@@ -747,12 +750,8 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             exe = movie.ffmpeg_path()
             if not exe:
                 return jsonify(error="ffmpeg is not installed, so the last frame cannot be taken."), 400
-            run = subprocess.run(
-                [exe, "-v", "error", "-y", "-sseof", "-0.2", "-i", source_path, "-frames:v", "1", target],
-                capture_output=True, timeout=120,
-            )
-            if run.returncode != 0 or not os.path.exists(target):
-                app.logger.warning("Last frame failed: %s", run.stderr.decode(errors="replace")[-300:])
+            if not movie.last_picture(exe, source_path, target):
+                app.logger.warning("Last frame failed for take %s", job_id)
                 return jsonify(error="Could not read the last frame of that take."), 500
         with Image.open(target) as img:
             width, height = img.size

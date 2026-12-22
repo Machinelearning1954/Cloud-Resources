@@ -437,7 +437,12 @@ def master(ff: str, source: str, target: str, preset: str) -> dict:
 # the local disk. A playlist or an edit script can name other files on this machine or an address;
 # with the list in place ffmpeg refuses those before it reads anything they point to.
 UPLOAD_FORMATS = ("wav", "mp3", "flac", "ogg", "mov", "matroska")     # mov is also MP4 and M4A; matroska is also WebM
-UPLOAD_INPUT = ["-nostdin", "-protocol_whitelist", "file", "-format_whitelist", ",".join(UPLOAD_FORMATS)]
+MAX_UPLOAD_SIDE = 8192               # a larger frame can exhaust memory while it is decoded
+# -max_pixels makes ffmpeg's own decoder refuse a frame with more pixels than the largest allowed
+# square. It is the limit that cannot be talked around: the size in ffmpeg's report is text, and a
+# tag inside the file can put text of its own into that report.
+UPLOAD_INPUT = ["-nostdin", "-protocol_whitelist", "file", "-format_whitelist", ",".join(UPLOAD_FORMATS),
+                "-max_pixels", str(MAX_UPLOAD_SIDE * MAX_UPLOAD_SIDE)]
 
 
 def inspect(ff: str, path: str) -> dict | None:
@@ -445,8 +450,15 @@ def inspect(ff: str, path: str) -> dict | None:
 
     Returns seconds (0.0 when the header gives no length), audio (has a sound stream), mono (that
     stream has one channel), video (has a picture that is not cover art) and the picture's width and
-    height as stored. Only lines ffmpeg itself indents by two spaces are read: a tag inside the file
-    is printed deeper, so a title that says "Duration: ..." changes nothing.
+    height as stored.
+
+    This reads ffmpeg's report, which is text, so it is a first look and not a guarantee. Most tags
+    are printed deeper than the two spaces read here, so a title that says "Duration: ..." changes
+    nothing, but a stream's language tag is printed inside its own line and may hold any text, even
+    a line break. Three things keep that from mattering: the size is read after the last "Video:"
+    of a line, where only ffmpeg's own words follow; of several picture lines the largest counts,
+    so a forged line can make a file look bigger but never smaller; and the limits that protect the
+    machine are enforced by ffmpeg (-max_pixels, -t) and by measuring the studio's own copy.
     """
     try:
         text = subprocess.run([ff, "-hide_banner", *UPLOAD_INPUT, "-i", path], capture_output=True,
@@ -456,10 +468,14 @@ def inspect(ff: str, path: str) -> dict | None:
     opened = re.search(r"^Input #0, (\S+), from ", text, re.M)
     if not opened or opened[1].split(",")[0] not in UPLOAD_FORMATS:
         return None
+    # A frame over the pixel limit is refused by the decoder, and its stream is then listed with no
+    # size. That must not read as "no picture", or the file would be kept as its sound alone.
+    too_big = "exceeds specified max pixel count" in text
     length = re.search(r"^  Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", text, re.M)
     streams = re.findall(r"^  Stream #0:\d+.*$", text, re.M)
     pictures = [s for s in streams if ": Video: " in s and "(attached pic)" not in s]
-    size = re.search(r", (\d+)x(\d+)(?=[ ,]|$)", pictures[0]) if pictures else None
+    sizes = [re.search(r", (\d+)x(\d+)(?=[ ,]|$)", s.rsplit(": Video: ", 1)[1]) for s in pictures]
+    size = max((m for m in sizes if m), key=lambda m: max(int(m[1]), int(m[2])), default=None)
     sounds = [s for s in streams if ": Audio: " in s]
     return {
         "seconds": int(length[1]) * 3600 + int(length[2]) * 60 + float(length[3]) if length else 0.0,
@@ -468,6 +484,7 @@ def inspect(ff: str, path: str) -> dict | None:
         "video": bool(size),
         "width": int(size[1]) if size else None,
         "height": int(size[2]) if size else None,
+        "too_big": too_big,
     }
 
 
@@ -480,13 +497,16 @@ def bring_in(ff: str, source: str, target: str, found: dict, picture: bool, limi
     attachments are left behind, and nothing after `limit` seconds is written.
     Returns False when ffmpeg could not do it.
     """
-    args = [*UPLOAD_INPUT, "-i", source, "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1", "-t", f"{limit:.3f}"]
+    args = [*UPLOAD_INPUT, "-i", source, "-sn", "-dn", "-map_metadata", "-1", "-map_metadata:s", "-1",
+            "-map_chapters", "-1", "-t", f"{limit:.3f}"]
     # ffmpeg's own mono-to-stereo mix takes 3 dB off each side. Copying the one channel to both keeps the level.
     both_sides = ["-af", "pan=stereo|c0=c0|c1=c0"] if found.get("mono") else []
     if picture:
         wide = "iw*sar"                                           # the width as it is shown, not as it is stored
         shrink = f"min(1,{MAX_SIDE}/max({wide},ih))"
-        fit = f"scale=w='max(2,trunc({wide}*{shrink}/2)*2)':h='max(2,trunc(ih*{shrink}/2)*2)',setsar=1"
+        # The frame rate is changed here, in the filter. Left to the output's -r alone, footage faster
+        # than FPS came out two frames longer than it was, with its picture that much behind its sound.
+        fit = f"fps={FPS},scale=w='max(2,trunc({wide}*{shrink}/2)*2)':h='max(2,trunc(ih*{shrink}/2)*2)',setsar=1"
         args += ["-map", "0:V:0", "-vf", fit, *VIDEO]             # V: a real picture, never cover art
         args += ["-map", "0:a:0", *both_sides, *AUDIO] if found.get("audio") else ["-an"]
         args += ["-movflags", "+faststart"]
@@ -498,3 +518,23 @@ def bring_in(ff: str, source: str, target: str, found: dict, picture: bool, limi
     except (OSError, subprocess.TimeoutExpired):
         return False
     return done.returncode == 0 and os.path.exists(target)
+
+
+def last_picture(ff: str, source: str, target: str) -> bool:
+    """Write the last frame of a video's picture to `target` as a PNG. Returns False when there is none.
+
+    The quick way looks at the final second of the file and keeps the last frame it finds. A file
+    whose sound runs on after its picture has no picture in that second, so the whole picture is
+    then read from the start. Each frame overwrites the one before, so what is left is the last.
+    """
+    for seek in (["-sseof", "-1"], []):
+        if os.path.exists(target):
+            os.remove(target)
+        try:
+            done = subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", *seek, "-i", source,
+                                   "-map", "0:V:0", "-update", "1", target], capture_output=True, timeout=600)
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        if done.returncode == 0 and os.path.exists(target) and os.path.getsize(target) > 0:
+            return True
+    return False

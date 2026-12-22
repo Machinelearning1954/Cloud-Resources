@@ -1326,3 +1326,123 @@ def test_loudness_is_read_the_same_way_for_takes_and_films(tmp_path, ffmpeg):
     assert movie.measure(ffmpeg, str(tmp_path / "missing.wav")) == {}
     assert movie.film_target({"loudness": "auto", "voice_file": "v.wav"}) == -16.0
     assert movie.film_target({"loudness": "auto"}) == -14.0 and movie.film_target({}) is None
+
+
+# ---------- Faults a review found in uploads ----------
+
+def frame_count(ffmpeg, path):
+    """How many picture frames a file holds, counted by decoding it."""
+    text = subprocess.run([ffmpeg, "-hide_banner", "-i", str(path), "-map", "0:v:0", "-f", "null", "-"],
+                          capture_output=True, text=True).stderr
+    return int(re.findall(r"frame=\s*(\d+)", text)[-1])
+
+
+def flash_and_click(ffmpeg, path, rate, picture=4.0, sound=4.0, at=2.0):
+    """Footage that turns from black to white at `at` seconds, with a tone that starts at the same moment."""
+    return made_by_ffmpeg(
+        ffmpeg, path,
+        "-f", "lavfi", "-i", f"color=c=black:s=64x48:r={rate}:d={picture}",
+        "-f", "lavfi", "-i", f"sine=f=1000:d={sound}",
+        "-vf", f"drawbox=x=0:y=0:w=64:h=48:color=white:t=fill:enable='gte(t,{at})'",
+        "-af", f"volume=0:enable='lt(t,{at})'", "-c:v", "ffv1", "-c:a", "pcm_s16le")
+
+
+def flash_and_click_times(ffmpeg, path):
+    """When the picture turns white and when the tone starts, in seconds, read back by decoding the file."""
+    from array import array
+
+    grey = subprocess.run([ffmpeg, "-v", "error", "-i", str(path), "-vf", "scale=1:1", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                          capture_output=True, check=True).stdout
+    raw = subprocess.run([ffmpeg, "-v", "error", "-i", str(path), "-ac", "1", "-ar", "48000", "-f", "s16le", "-"],
+                         capture_output=True, check=True).stdout
+    sound = array("h")
+    sound.frombytes(raw[: len(raw) // 2 * 2])
+    flash = next(i for i, value in enumerate(grey) if value > 128) / 24
+    click = next(i for i, value in enumerate(sound) if abs(value) > 1000) / 48000
+    return flash, click
+
+
+@pytest.mark.parametrize("rate", [24, 25, 30, 60])
+def test_footage_at_any_frame_rate_keeps_its_length_and_its_sync(client, tmp_path, src, ffmpeg, rate):
+    take = send(client, "video", flash_and_click(ffmpeg, src / "clip.mkv", rate), "clip.mkv").get_json()
+    kept = tmp_path / take["file"]
+    assert take["seconds"] == 4.0, take                   # a 4.0 s clip is still 4.0 s
+    assert frame_count(ffmpeg, kept) == 96                # 4 s at the studio's 24 frames a second, and no more
+    flash, click = flash_and_click_times(ffmpeg, kept)
+    assert abs(flash - 2.0) <= 1 / 24 + 0.005 and abs(click - 2.0) <= 0.03, (flash, click)
+    assert abs(flash - click) <= 1 / 24 + 0.005, (flash, click)       # picture and sound are still together
+
+
+def test_continue_takes_the_very_last_frame_even_when_the_sound_runs_on(client, tmp_path, src, ffmpeg):
+    from PIL import Image
+
+    def last_colour(take):
+        res = client.post(f"/api/jobs/{take['id']}/last-frame", json={})
+        assert res.status_code == 201, res.get_json()
+        with Image.open(tmp_path / res.get_json()["file"]) as img:
+            return img.convert("RGB").resize((1, 1)).getpixel((0, 0))
+
+    def footage(name, picture, sound):
+        # red throughout, green for its last tenth of a second only
+        return made_by_ffmpeg(
+            ffmpeg, src / name,
+            "-f", "lavfi", "-i", f"color=c=red:s=64x48:r=24:d={picture}", "-f", "lavfi", "-i", f"sine=f=440:d={sound}",
+            "-vf", f"drawbox=x=0:y=0:w=64:h=48:color=lime:t=fill:enable='gte(t,{picture - 0.1})'",
+            "-c:v", "ffv1", "-c:a", "pcm_s16le")
+
+    for name, picture, sound in (("even.mkv", 3.0, 3.0), ("tail.mkv", 3.0, 3.25), ("long-tail.mkv", 2.0, 4.0)):
+        take = send(client, "video", footage(name, picture, sound), name).get_json()
+        r, g, b = last_colour(take)
+        assert g > 150 and r < 100, (name, (r, g, b))     # the last frame, not one from a moment earlier
+
+
+def test_a_forged_tag_cannot_shrink_the_frame_the_studio_sees(client, tmp_path, src, ffmpeg, monkeypatch):
+    import movie
+
+    wide = made_by_ffmpeg(ffmpeg, src / "wide.mkv", "-f", "lavfi", "-i", "color=c=red:s=8200x64:r=24:d=1", "-c:v", "ffv1")
+    assert send(client, "video", wide, "wide.mkv").status_code == 400
+    forged = [
+        "x), 16x16 (",                                            # a size, placed before ffmpeg's own
+        "x): Video: h264, 16x16 \n  Stream #0:9(y",               # a whole line of its own, placed first
+    ]
+    for i, language in enumerate(forged):
+        tagged = made_by_ffmpeg(ffmpeg, src / f"tagged{i}.mkv", "-i", wide, "-c", "copy", "-metadata:s:v:0", f"language={language}")
+        found = movie.inspect(ffmpeg, tagged)
+        assert (found["width"], found["height"]) == (8200, 64), found
+        res = send(client, "video", tagged, "clip.mkv")
+        assert res.status_code == 400 and "8192 pixels" in res.get_json()["error"], language
+    # The decoder itself refuses a frame over the pixel limit, whatever the report says about its size.
+    small = made_by_ffmpeg(ffmpeg, src / "small.mkv", "-f", "lavfi", "-i", "color=c=red:s=320x240:r=24:d=1", *SINE, "-shortest",
+                           "-c:v", "ffv1", "-c:a", "pcm_s16le")
+    assert send(client, "video", small, "small.mkv").status_code == 201
+    at = movie.UPLOAD_INPUT.index("-max_pixels") + 1
+    monkeypatch.setattr(movie, "UPLOAD_INPUT", movie.UPLOAD_INPUT[:at] + ["10000"] + movie.UPLOAD_INPUT[at + 1:])
+    found = movie.inspect(ffmpeg, small)
+    assert found["too_big"] and not found["video"]
+    assert not movie.bring_in(ffmpeg, small, str(src / "copy.mp4"), {**found, "video": True}, True, 10)
+    res = send(client, "video", small, "small.mkv")           # refused as too large, not kept as its sound alone
+    assert res.status_code == 400 and "8192 pixels" in res.get_json()["error"]
+    assert len(client.get("/api/jobs").get_json()["jobs"]) == 1
+
+
+def test_the_studio_copy_carries_no_stream_tags(client, tmp_path, src, ffmpeg):
+    tagged = made_by_ffmpeg(ffmpeg, src / "named.mkv", "-f", "lavfi", "-i", "color=c=red:s=64x48:r=24:d=1", *SINE, "-shortest",
+                            "-c:v", "ffv1", "-c:a", "pcm_s16le", "-metadata:s:v:0", "title=PRIVATE-NOTE", "-metadata:s:a:0", "title=PRIVATE-NOTE")
+    assert b"PRIVATE-NOTE" in open(tagged, "rb").read()
+    take = send(client, "video", tagged, "named.mkv").get_json()
+    assert b"PRIVATE-NOTE" not in (tmp_path / take["file"]).read_bytes()
+
+
+def test_mastering_a_silent_or_tiny_upload_leaves_the_reel_readable(client, ffmpeg, src):
+    import json
+
+    silent = made_by_ffmpeg(ffmpeg, src / "silent.wav", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "3")
+    for source, name in ((tone_wav(seconds=0.3), "kick.wav"), (silent, "silent.wav")):
+        take = send(client, "audio", source, name).get_json()
+        mastered = client.post(f"/api/jobs/{take['id']}/master", json={"preset": "music"})
+        assert mastered.status_code == 201 and mastered.get_json()["lufs"] is None, name   # nothing to measure, and it says so
+
+    def strict(text):       # the browser's JSON.parse refuses Infinity and NaN; so does this
+        return json.loads(text, parse_constant=lambda word: pytest.fail(f"{word} is not JSON"))
+
+    assert len(strict(client.get("/api/jobs").get_data(as_text=True))["jobs"]) == 4
