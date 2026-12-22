@@ -33,11 +33,20 @@ def ffmpeg_path() -> str | None:
         return None
 
 
-def _run(ff: str, args: list[str]) -> None:
-    done = subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-y", *args], capture_output=True, text=True)
+def _run(ff: str, args: list[str], cwd: str | None = None) -> int:
+    """Run ffmpeg. Returns how many picture frames it wrote, which is 0 for a file of sound only.
+
+    The count is ffmpeg's own, from its progress report. A transition is placed by counting
+    frames, and the length ffmpeg prints for a file is rounded to a hundredth of a second.
+    `cwd` is the folder a file named inside a filter is read from.
+    """
+    done = subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-y", "-progress", "pipe:1", *args],
+                          capture_output=True, text=True, cwd=cwd)
     if done.returncode != 0:
         tail = " ".join(done.stderr.strip().splitlines()[-2:]) or "unknown error"
         raise RuntimeError(f"ffmpeg could not finish the cut: {tail}")
+    counts = re.findall(r"^frame=\s*(\d+)", done.stdout, re.M)
+    return int(counts[-1]) if counts else 0
 
 
 def probe(ff: str, path: str) -> tuple[float, bool]:
@@ -230,13 +239,14 @@ def fit_fades(fade_in: float, fade_out: float, length: float) -> tuple[float, fl
 
 
 def _write_levelled(ff: str, work: str, inputs: list[str], graph: str, length: float, target: float,
-                    final: str, tick: Callable[[], None]) -> dict:
+                    final: str, tick: Callable[[], None], picture: tuple[str, ...] | list[str] = ("-c:v", "copy")) -> dict:
     """Write the film with its sound levelled to `target` LUFS. Returns what was measured.
 
     loudnorm has to hear the whole film before it can turn it up or down by one amount, so the mix
     is rendered once to a WAV, measured, and brought to the target as it is encoded. The finished
     file is then measured again: the numbers on the take are the film's own, after the AAC encoder,
     and not what the filter aimed for. A silent film is written as it is and has no numbers.
+    `picture` says how the picture is written: copied, or filtered and encoded when the film fades.
     """
     joined, mixed, keep = inputs[1], os.path.join(work, "mix.wav"), ["-t", f"{length:.3f}"]     # inputs opens with the joined film
     _run(ff, [*inputs, "-filter_complex", graph, "-map", "[out]", "-c:a", "pcm_f32le", "-ar", "48000", "-ac", "2", *keep, mixed])
@@ -245,7 +255,7 @@ def _write_levelled(ff: str, work: str, inputs: list[str], graph: str, length: f
     tick()
     levelling = level_filter(before, target)
     _run(ff, [
-        "-i", joined, "-i", mixed, "-map", "0:v", "-map", "1:a", "-c:v", "copy",
+        "-i", joined, "-i", mixed, "-map", "0:v", "-map", "1:a", *picture,
         *(["-af", levelling] if levelling else []), *AUDIO, *keep, "-movflags", "+faststart", final,
     ])
     after = measure(ff, final) if levelling else {}
@@ -255,12 +265,322 @@ def _write_levelled(ff: str, work: str, inputs: list[str], graph: str, length: f
             "lufs": round(after["input_i"], 1), "true_peak": round(after["input_tp"], 1)}
 
 
+# ---------- Picture finish ----------
+# The transitions the studio knows, under ffmpeg's own name for each. A film is offered only the
+# ones the installed ffmpeg lists: see transitions().
+XFADES = {
+    "fade": "Crossfade", "fadeblack": "Dip to black", "fadewhite": "Dip to white", "dissolve": "Dissolve",
+    "wipeleft": "Wipe left", "slideleft": "Slide left", "circleopen": "Circle open", "pixelize": "Pixelize",
+}
+MIN_OVERLAP, MAX_OVERLAP, USUAL_OVERLAP = 0.2, 2.0, 0.5     # how many seconds a transition may last, and lasts when not told
+MIN_OVERLAP_FRAMES = 4                 # a sixth of a second: under that there is too little to see, so the join is a cut
+BATCH = 20                             # how many files one ffmpeg run blends together
+SAMPLES_PER_FRAME = 48000 // FPS       # every segment's sound is 48 kHz, so sound can be counted in frames as well
+
+# One grade for every clip of a film, made from ffmpeg's own filters. No downloaded colour tables
+# are bundled, because their licences were not checked.
+LOOKS = {
+    "none": ("None", None),
+    "vintage": ("Vintage", "curves=preset=vintage"),
+    "contrast": ("Strong contrast", "curves=preset=strong_contrast"),
+    "warm": ("Warm", "colorbalance=rs=0.06:bs=-0.08:rm=0.05:bm=-0.06:rh=0.03:bh=-0.04"),
+    "cool": ("Cool", "colorbalance=rs=-0.06:bs=0.08:rm=-0.05:bm=0.06:rh=-0.03:bh=0.04"),
+    "rich": ("Rich colour", "eq=saturation=1.4"),
+    "muted": ("Muted colour", "eq=saturation=0.6"),
+    "mono": ("Black and white", "eq=saturation=0"),
+}
+LOOK_ID = re.compile(r"[0-9a-f]{32}")  # a colour table someone added: the name this studio gave its file
+MAX_CUBE_SIDE = 65                     # the largest table in common use; 65 cubed is 274,625 rows
+PREVIEW_WIDE = 320
+
+_offered: dict[str, list[str]] = {}
+
+
+def transitions(ff: str | None) -> list[str]:
+    """The transitions from XFADES that this ffmpeg can do. It is asked once and the answer is kept."""
+    if not ff:
+        return []
+    if ff not in _offered:
+        try:
+            text = subprocess.run([ff, "-hide_banner", "-h", "filter=xfade"], capture_output=True, text=True, timeout=30).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            text = ""
+        listed = set(re.findall(r"^\s+(\w+)\s+-?\d+\s", text, re.M))       # "fade   0   ..FV.... fade transition"
+        _offered[ff] = [name for name in XFADES if name in listed]
+    return _offered[ff]
+
+
+def wanted_joins(job: dict, clips: list[dict], offered: list[str]) -> list[tuple[str, float] | None]:
+    """What is asked for where each clip meets the next: (transition, seconds), or None for a plain cut.
+
+    A clip's own choice comes first. Where it has none the film's choice is used. That is also what
+    the title card and the credits get, because they are not in the request's list of clips.
+    A name this ffmpeg does not offer is a cut, so nothing unknown reaches a filter.
+    """
+    joins = []
+    for clip in clips[:-1]:
+        name = clip.get("transition") or job.get("transition") or "cut"
+        seconds = float(clip.get("transition_seconds") or job.get("transition_seconds") or USUAL_OVERLAP)
+        joins.append((name, max(MIN_OVERLAP, min(MAX_OVERLAP, seconds))) if name in offered else None)
+    return joins
+
+
+def fit_joins(wanted: list, frames: list[int]) -> list[tuple[str, int] | None]:
+    """Each join as (transition, frames of overlap), or None for a cut, once every segment's length is known.
+
+    A transition takes at most half of the clip on either side of it. A clip in the middle of a
+    film is in two transitions, and this way the two can never meet inside it.
+    """
+    joins = []
+    for i, join in enumerate(wanted):
+        overlap = min(round(join[1] * FPS), frames[i] // 2, frames[i + 1] // 2) if join else 0
+        joins.append((join[0], overlap) if overlap >= MIN_OVERLAP_FRAMES else None)
+    return joins
+
+
+def centre_on_beats(clips: list[dict], wanted: list, spare: list[float]) -> list[tuple[str, float] | None]:
+    """Fit the transitions to a film that is cut to the beat. Lengthens `clips`; returns the joins that fit.
+
+    Left alone, a transition overlaps two clips and so pulls every later cut earlier by its length.
+    Here each clip runs on for half of the transition on that side instead: the outgoing clip plays
+    past its beat and the incoming one starts ahead of it. The middle of the transition then lands
+    on the beat, and the film is as long as it is with plain cuts.
+    `spare` is how many seconds each clip has past its end to run on with. A transition is shortened
+    to what both clips can spare and to half of either clip, and is a cut when that leaves too little.
+    """
+    lengths = [clip.get("hold") if clip["media"] == "image" else clip.get("length") for clip in clips]
+    joins = []
+    for i, join in enumerate(wanted):
+        fits = min(join[1], spare[i], spare[i + 1], *(length / 2 for length in lengths[i:i + 2] if length)) if join else 0.0
+        frames = 2 * int(fits * FPS / 2 + 1e-6)               # the same whole number of frames on each side of the beat
+        joins.append((join[0], frames / FPS) if frames >= MIN_OVERLAP_FRAMES else None)
+    for i, clip in enumerate(clips):
+        around = [join[1] for join in (joins[i - 1] if i else None, joins[i] if i < len(joins) else None) if join]
+        if around:
+            clip["hold" if clip["media"] == "image" else "length"] += sum(around) / 2
+    return joins
+
+
+def _blend(ff: str, parts: list[tuple[str, int]], joins: list[tuple[str, int]], target: str) -> int:
+    """Join files into `target` with a transition at every join. Returns its length in frames.
+
+    `parts` is (file, frames) for each file and `joins` is (transition, frames of overlap) for each
+    join. The picture goes through xfade and the sound through acrossfade. xfade is told where each
+    transition starts, counted from the start of the result: the frames joined so far, less the
+    overlap. Each file's sound is first made exactly as long as its picture, because the AAC encoder
+    leaves it a few hundredths of a second off. Sound and picture then overlap at the same moment
+    at every join, however many joins there are.
+    """
+    inputs, filters = [], []
+    for i, (path, frames) in enumerate(parts):
+        inputs += ["-i", path]
+        samples = frames * SAMPLES_PER_FRAME
+        filters.append(f"[{i}:a]apad=whole_len={samples},atrim=end_sample={samples}[a{i}]")
+    total, picture, sound = parts[0][1], "[0:v]", "[a0]"
+    for i, (name, overlap) in enumerate(joins, start=1):
+        if name not in XFADES:                                # only a name from the list above goes into a filter
+            raise RuntimeError("This movie asks for a transition the studio does not have.")
+        start = (total - overlap) / FPS
+        filters.append(f"{picture}[{i}:v]xfade=transition={name}:duration={overlap / FPS:.6f}:offset={start:.6f}[v{i}]")
+        filters.append(f"{sound}[a{i}]acrossfade=ns={overlap * SAMPLES_PER_FRAME}[s{i}]")
+        total, picture, sound = total + parts[i][1] - overlap, f"[v{i}]", f"[s{i}]"
+    made = _run(ff, [*inputs, "-filter_complex", ";".join(filters), "-map", picture, "-map", sound, *VIDEO, *AUDIO, target])
+    return made or total
+
+
+def _soft_run(ff: str, work: str, parts: list[tuple[str, int]], joins: list[tuple[str, int]], tag: str) -> tuple[str, int]:
+    """One file from a run of clips with a transition at every join. Returns (file, frames).
+
+    One ffmpeg run blends up to BATCH files. A longer run is blended in groups of that size first,
+    and the groups are then blended with the transitions that fall between them. A film of up to
+    BATCH times BATCH clips is therefore encoded twice here and never more.
+    """
+    if len(parts) == 1:
+        return parts[0]
+    if len(parts) > BATCH:
+        groups, between = [], []
+        for at in range(0, len(parts), BATCH):
+            groups.append(_soft_run(ff, work, parts[at:at + BATCH], joins[at:at + BATCH - 1], f"{tag}-{at}"))
+            between += joins[at + BATCH - 1:at + BATCH]
+        return _soft_run(ff, work, groups, between, tag + "-all")
+    target = os.path.join(work, f"soft{tag}.mp4")
+    return target, _blend(ff, parts, joins, target)
+
+
+def _join(ff: str, work: str, segments: list[str], frames: list[int], joins: list) -> tuple[str, int]:
+    """Join the segments into one file. Returns (file, its length in frames).
+
+    The picture of plain cuts is joined by copying, which is quick and loses nothing. Clips joined
+    by transitions have to be decoded and blended, so each run of them is made into one file first,
+    and that file takes the run's place among the rest.
+
+    The sound is joined apart from the picture. Copied from file to file, each file's AAC brings a
+    few hundredths of a second of encoder padding with it, so the sound slid later at every cut, and
+    a clip whose sound stopped before its picture left a hole that silenced the soundtrack as well.
+    Here every piece's sound is decoded, made exactly as long as its picture to the sample, and
+    joined as one unbroken track.
+    """
+    pieces, run, soft = [], [(segments[0], frames[0])], []
+    for part, join in zip(zip(segments[1:], frames[1:]), joins):
+        if join:
+            run.append(part)
+            soft.append(join)
+        else:
+            pieces.append(_soft_run(ff, work, run, soft, str(len(pieces))))
+            run, soft = [part], []
+    pieces.append(_soft_run(ff, work, run, soft, str(len(pieces))))
+    listing = os.path.join(work, "list.txt")
+    with open(listing, "w") as f:
+        # Each piece is given its picture's exact length. Left to the file's own length, which its
+        # sound can make a few thousandths of a second longer, the picture slid later at every cut.
+        f.writelines(f"file '{os.path.basename(path)}'\nduration {count / FPS:.6f}\n" if count else
+                     f"file '{os.path.basename(path)}'\n" for path, count in pieces)
+    picture = os.path.join(work, "picture.mp4")
+    _run(ff, ["-f", "concat", "-safe", "0", "-i", listing, "-an", "-c", "copy", picture])
+    inputs, filters = [], []
+    for i, (path, count) in enumerate(pieces):
+        inputs += ["-i", path]
+        samples = count * SAMPLES_PER_FRAME
+        exact = f",apad=whole_len={samples},atrim=end_sample={samples}" if samples else ""
+        filters.append(f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo{exact}[a{i}]")
+    filters.append("".join(f"[a{i}]" for i in range(len(pieces))) + f"concat=n={len(pieces)}:v=0:a=1[sound]")
+    sound = os.path.join(work, "sound.wav")
+    _run(ff, [*inputs, "-filter_complex", ";".join(filters), "-map", "[sound]", "-c:a", "pcm_s16le", sound])
+    # Matroska, because it holds the copied picture beside uncompressed sound; the film's own file is written from it.
+    joined = os.path.join(work, "joined.mkv")
+    _run(ff, ["-i", picture, "-i", sound, "-map", "0:v", "-map", "1:a", "-c", "copy", joined])
+    return joined, sum(count for _, count in pieces)
+
+
+def film_fades(job: dict, length: float, frames: int) -> tuple[str, str]:
+    """The filters that fade a whole film in from black and out to black: (picture, sound).
+
+    Each is "" when the film has no such fade. The sound's part starts with a comma, ready to follow a mix.
+    Fades longer than the film share it, the way the music's fades do.
+    """
+    fade_in, fade_out = fit_fades(job.get("film_fade_in") or 0.0, job.get("film_fade_out") or 0.0, length)
+    end = frames / FPS if frames else length
+    picture, sound = [], ""
+    if fade_in > 0:
+        picture.append(f"fade=t=in:st=0:d={fade_in:.3f}")
+        sound += f",afade=t=in:st=0:d={fade_in:.3f}"
+    if fade_out > 0:
+        # The picture's fade ends one frame early, so the last frame shown is black and not nearly black.
+        picture.append(f"fade=t=out:st={max(0.0, end - fade_out - 1 / FPS):.3f}:d={fade_out:.3f}")
+        sound += f",afade=t=out:st={max(0.0, length - fade_out):.3f}:d={fade_out:.3f}"
+    return ",".join(picture), sound
+
+
+def look_filter(look: str | None, looks_dir: str) -> tuple[str | None, str | None]:
+    """How a clip is graded: (filter, folder to run ffmpeg from). Both are None for no look.
+
+    A built-in look is a filter written above and needs no folder. A colour table someone added is
+    read by lut3d under the name this studio gave its file: 32 hex digits and ".cube", with nothing
+    in it that a filter string treats as special. ffmpeg is run from `looks_dir` to find it, so the
+    folder's own name, which could hold any character, never goes into the filter.
+    Raises RuntimeError for a look that is gone.
+    """
+    if not look or look == "none":
+        return None, None
+    if look in LOOKS:
+        return LOOKS[look][1], None
+    if LOOK_ID.fullmatch(look) and os.path.exists(os.path.join(looks_dir, look + ".cube")):
+        return f"lut3d=file={look}.cube", looks_dir
+    raise RuntimeError("The colour file this movie uses was removed before the cut finished.")
+
+
+def read_cube(text: str) -> tuple[int, list[tuple[float, float, float]]] | None:
+    """The 3D colour table in the text of a .cube file, or None when the text is not a plain one.
+
+    Returns (side, rows): `side` points along each of red, green and blue, and side cubed rows of
+    output colour, red changing fastest, as the format lays them out. Only what a plain table needs
+    is read: a title, the size, the usual 0 to 1 input range, comments, and rows of three numbers.
+    A 1D table, any other keyword, a missing or extra row, or a number that is not a sensible
+    colour value makes the whole file None.
+    """
+    usual = {"DOMAIN_MIN": [0.0, 0.0, 0.0], "DOMAIN_MAX": [1.0, 1.0, 1.0], "LUT_3D_INPUT_RANGE": [0.0, 1.0]}
+    side, rows = 0, []
+    for raw in text.splitlines():
+        parts = raw.split()
+        if not parts or parts[0].startswith("#") or parts[0] == "TITLE":
+            continue
+        keyword = parts[0] if parts[0][0].isalpha() else None       # a row of numbers starts with a digit, a sign or a point
+        try:
+            numbers = [float(part) for part in parts[1 if keyword else 0:]]
+        except ValueError:
+            return None
+        if not all(math.isfinite(n) for n in numbers):
+            return None
+        if keyword == "LUT_3D_SIZE":
+            if side or rows or len(numbers) != 1 or numbers[0] not in range(2, MAX_CUBE_SIDE + 1):
+                return None
+            side = int(numbers[0])
+        elif keyword in usual:
+            if numbers != usual[keyword]:
+                return None
+        elif keyword:
+            return None                                       # a 1D table, or something else this studio does not read
+        elif not side or len(numbers) != 3 or len(rows) >= side ** 3 or not all(-1.0 <= n <= 2.0 for n in numbers):
+            return None
+        else:
+            rows.append((numbers[0], numbers[1], numbers[2]))
+    return (side, rows) if side and len(rows) == side ** 3 else None
+
+
+def write_cube(path: str, side: int, rows: list[tuple[float, float, float]]) -> None:
+    """Write a colour table as this studio keeps it: the size, then the rows, and nothing else from the upload."""
+    with open(path, "w") as f:
+        f.write(f"LUT_3D_SIZE {side}\n")
+        f.writelines(f"{r:.6f} {g:.6f} {b:.6f}\n" for r, g, b in rows)
+
+
+def look_frame(ff: str, source: str, media: str, look: str | None, looks_dir: str) -> bytes | None:
+    """One frame of a clip with a look applied, as a PNG no wider than PREVIEW_WIDE, or None when ffmpeg cannot.
+
+    `media` is the take's kind of file: "image", "animation" or "video". A video gives the frame one
+    second in, or its middle frame when it is shorter than two seconds. Raises RuntimeError for a look that is gone.
+    """
+    grade, run_from = look_filter(look, looks_dir)
+    source = os.path.abspath(source)                          # ffmpeg is run from the looks folder for a colour table
+    shrink = f"scale='min({PREVIEW_WIDE},iw)':-2"
+    args, first = ["-i", source], None
+    if media == "animation":
+        # A preview take is an animated WebP, which ffmpeg cannot read. Pillow hands over its first frame.
+        import io
+
+        from PIL import Image
+
+        first = io.BytesIO()
+        try:
+            with Image.open(source) as img:
+                img.convert("RGB").save(first, "PNG")
+        except (OSError, ValueError):
+            return None
+        args = ["-f", "image2pipe", "-c:v", "png", "-i", "-"]
+    elif media == "video":
+        args = ["-ss", f"{min(1.0, probe(ff, source)[0] / 2):.3f}", *args]
+    try:
+        done = subprocess.run(
+            [ff, "-hide_banner", "-loglevel", "error", *args, "-frames:v", "1", "-vf", f"{shrink},{grade}" if grade else shrink,
+             "-f", "image2pipe", "-c:v", "png", "-"],
+            input=first.getvalue() if first else None, stdin=None if first else subprocess.DEVNULL,
+            capture_output=True, timeout=120, cwd=run_from,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.stdout if done.returncode == 0 and done.stdout[:4] == b"\x89PNG" else None
+
+
 def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float], None]) -> dict:
+    out_dir = os.path.abspath(out_dir)             # ffmpeg is run from another folder when a colour table is used
     width, height = frame_size(job["width"], job["height"])
     fit = (
         f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
         f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={FPS}"
     )
+    # The look goes on each clip as it is fitted, before any fade: a grade laid over a fade lifts its black.
+    grade, graded_from = look_filter(job.get("look"), os.path.join(out_dir, ".looks"))
+    graded = f"{fit},{grade}" if grade else fit
     silence = ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
     clips = list(job["clips"])
 
@@ -268,65 +588,73 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
         # Title and credits are drawn here and joined like any other still.
         if job.get("title_card") and job.get("title"):
             _card(os.path.join(work, "title.png"), width, height, job["title"])
-            clips.insert(0, {"file": os.path.join(work, "title.png"), "media": "image", "hold": CARD_SECONDS})
+            clips.insert(0, {"file": os.path.join(work, "title.png"), "media": "image", "hold": CARD_SECONDS, "card": True})
         if job.get("credits"):
             _card(os.path.join(work, "credits.png"), width, height, job["credits"], small=True)
-            clips.append({"file": os.path.join(work, "credits.png"), "media": "image", "hold": CARD_SECONDS})
+            clips.append({"file": os.path.join(work, "credits.png"), "media": "image", "hold": CARD_SECONDS, "card": True})
+        asked = wanted_joins(job, clips, transitions(ff))
+        wanted = asked
         # Cut to the beat: every clip runs for a whole number of beats of the soundtrack.
         bpm = None
         if job.get("beat_sync") and job.get("music_file"):
             bpm = job.get("music_bpm") or tempo(ff, os.path.join(out_dir, job["music_file"]))
         if bpm:
             beat = 60.0 / bpm
-            synced = []
+            synced, spare = [], []         # spare: the seconds each clip has past its end, for a transition to run on with
             for clip in clips:
                 clip = dict(clip)
+                extra = 0.0                # an animated preview ends where it ends
                 if clip["media"] == "image":
-                    wanted = clip.get("hold") or job["still_seconds"]
-                    clip["hold"] = max(2, round(wanted / beat)) * beat
+                    hold = clip.get("hold") or job["still_seconds"]
+                    clip["hold"] = max(2, round(hold / beat)) * beat
+                    extra = MAX_OVERLAP    # a still can be held for as long as a transition needs
                 elif clip["media"] == "video":
                     source = os.path.join(out_dir, clip["file"])
                     room = (probe(ff, source)[0] if os.path.exists(source) else 0.0) - (clip.get("start") or 0.0)
                     beats = int(min(room, clip.get("length") or room) / beat + 1e-6)
                     if beats >= 1:
                         clip["length"] = beats * beat
+                    extra = max(0.0, room - (clip.get("length") or room))
                 synced.append(clip)
+                spare.append(extra)
             clips = synced
+            if any(wanted):
+                wanted = centre_on_beats(clips, wanted, spare)
         # How long the title card really holds: cutting to the beat may have moved it off CARD_SECONDS.
         opening = clips[0]["hold"] if job.get("title_card") and job.get("title") else 0.0
         target = film_target(job)
         steps = len(clips) + (4 if target is not None else 2)      # levelling renders the mix, measures it, then encodes
-        segments = []
+        segments, counts = [], []
         for i, clip in enumerate(clips):
             source = os.path.join(out_dir, clip["file"])
             if not os.path.exists(source):
                 raise RuntimeError("A take in this movie was deleted before the cut finished.")
             segment = os.path.join(work, f"seg{i:03d}.mp4")
+            # The title card and the credits keep their own colours; the look is for the clips.
+            shape, run_from = (fit, None) if clip.get("card") else (graded, graded_from)
             if clip["media"] == "image":
                 picture = ["-loop", "1", "-t", str(clip.get("hold") or job["still_seconds"]), "-i", source]
-                _run(ff, [*picture, *silence, "-vf", fit, "-shortest", *VIDEO, *AUDIO, segment])
+                made = _run(ff, [*picture, *silence, "-vf", shape, "-shortest", *VIDEO, *AUDIO, segment], run_from)
             elif clip["media"] == "animation":
                 frames = os.path.join(work, f"frames{i:03d}")
                 os.mkdir(frames)
                 rate = _animation_frames(source, frames)
                 picture = ["-framerate", f"{rate:.3f}", "-i", os.path.join(frames, "f%05d.png")]
-                _run(ff, [*picture, *silence, "-vf", fit, "-shortest", *VIDEO, *AUDIO, segment])
+                made = _run(ff, [*picture, *silence, "-vf", shape, "-shortest", *VIDEO, *AUDIO, segment], run_from)
             else:
                 # Trim: start is a seek on the input, length caps what is written.
                 seek = ["-ss", f"{clip['start']:.3f}"] if clip.get("start") else []
                 keep = ["-t", f"{clip['length']:.3f}"] if clip.get("length") else []
                 if probe(ff, source)[1]:
-                    _run(ff, [*seek, "-i", source, *keep, "-vf", fit, *VIDEO, *AUDIO, segment])
+                    made = _run(ff, [*seek, "-i", source, *keep, "-vf", shape, *VIDEO, *AUDIO, segment], run_from)
                 else:
-                    _run(ff, [*seek, "-i", source, *silence, *keep, "-vf", fit, "-shortest", *VIDEO, *AUDIO, segment])
+                    made = _run(ff, [*seek, "-i", source, *silence, *keep, "-vf", shape, "-shortest", *VIDEO, *AUDIO, segment], run_from)
             segments.append(segment)
+            counts.append(made)
             progress((i + 1) / steps)
 
-        listing = os.path.join(work, "list.txt")
-        with open(listing, "w") as f:
-            f.writelines(f"file '{os.path.basename(s)}'\n" for s in segments)
-        joined = os.path.join(work, "joined.mp4")
-        _run(ff, ["-f", "concat", "-safe", "0", "-i", listing, "-c", "copy", joined])
+        joins = fit_joins(wanted, counts)
+        joined, pictures = _join(ff, work, segments, counts, joins)
         length = probe(ff, joined)[0]
         progress((len(clips) + 1) / steps)
 
@@ -337,15 +665,22 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
         inputs, filters, mix = ["-i", joined], [base], ["[base]"]
         stereo = "aresample=48000,aformat=channel_layouts=stereo"
         note = ""
+        # A transition that was asked for and came out shorter, or as a cut, is said on the film's card.
+        short = sum(1 for want, got in zip(asked, joins) if want and (not got or got[1] < round(want[1] * FPS) - 2))
+        if short:
+            note = ("A transition was shortened or left out, because a clip beside it has too little footage for it." if short == 1 else
+                    f"{short} transitions were shortened or left out, because the clips beside them have too little footage for them.")
         duck = (job.get("duck") or 0.0) if job.get("voice_file") and job.get("music_file") else 0.0
         if job.get("voice_file"):
             voice = os.path.join(out_dir, job["voice_file"])
             # The voice waits for the title card to end, unless a start time was chosen.
             start = opening if job.get("voice_start") is None else job["voice_start"]
+            late = ""
             if start >= length:
-                note = "The voiceover is set to start after the picture ends, so it is not heard. Start it earlier or add clips."
+                late = "The voiceover is set to start after the picture ends, so it is not heard. Start it earlier or add clips."
             elif start + probe(ff, voice)[0] > length + 0.25:
-                note = "The voiceover is longer than the picture, so its end was cut off. Add clips or shorten the script."
+                late = "The voiceover is longer than the picture, so its end was cut off. Add clips or shorten the script."
+            note = " ".join(part for part in (note, late) if part)
             inputs += ["-i", voice]
             wait = f",adelay=delays={round(start * 1000)}:all=1" if start > 0 else ""
             filters.append(f"[{len(mix)}:a]{stereo}{wait}[voice]")
@@ -371,20 +706,31 @@ def cut(ff: str, out_dir: str, stem: str, job: dict, progress: Callable[[float],
             filters.append(music + "[music]")
             mix.append("[music]")
         measured = {}
-        mixing = f"{''.join(mix)}amix=inputs={len(mix)}:duration=first:normalize=0"
+        # The film's own fades cover everything: the picture goes to black and the whole mix to silence.
+        # The picture is copied as it was joined unless it fades, and then it is encoded once more.
+        fading, hush = film_fades(job, length, pictures)
+        picture = ["-c:v", "copy"]
+        if fading:
+            # The frame count is given, or ffmpeg repeats the last frame to fill the moment by which the sound runs longer.
+            picture = ["-vf", fading, *VIDEO, *(["-frames:v", str(pictures)] if pictures else [])]
+        mixing = f"{''.join(mix)}amix=inputs={len(mix)}:duration=first:normalize=0{hush}"
         if target is not None:
             filters.append(f"{mixing},{LIMITER}[out]")
             marks = iter((len(clips) + 2, len(clips) + 3))           # the mix is rendered, then it is measured
             measured = _write_levelled(ff, work, inputs, ";".join(filters), length, target, final,
-                                       lambda: progress(next(marks) / steps))
-        elif len(mix) == 1 and not job.get("mute_clips"):
-            _run(ff, ["-i", joined, "-c", "copy", "-movflags", "+faststart", final])
+                                       lambda: progress(next(marks) / steps), picture)
+        elif len(mix) == 1 and not job.get("mute_clips") and not fading:
+            _run(ff, ["-i", joined, "-c:v", "copy", *AUDIO, "-movflags", "+faststart", final])
         else:
+            # The mix is rendered on its own and then set beside the picture. Mixed in the same run that
+            # copies the picture, ffmpeg closed the film when the picture ran out, before the mixer had
+            # handed over its last tenth of a second, and the film's sound ended that much early.
             filters.append(f"{mixing}[out]")
-            _run(ff, [
-                *inputs, "-filter_complex", ";".join(filters), "-map", "0:v", "-map", "[out]",
-                "-c:v", "copy", *AUDIO, "-t", f"{length:.3f}", "-movflags", "+faststart", final,
-            ])
+            mixed, keep = os.path.join(work, "mix.wav"), ["-t", f"{length:.3f}"]
+            _run(ff, [*inputs, "-filter_complex", ";".join(filters), "-map", "[out]",
+                      "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", *keep, mixed])
+            _run(ff, ["-i", joined, "-i", mixed, "-map", "0:v", "-map", "1:a", *picture, *AUDIO, *keep,
+                      "-movflags", "+faststart", final])
 
     result = {"file": name, "media": "video", "seconds": round(length, 1), "width": width, "height": height, **measured}
     if bpm:

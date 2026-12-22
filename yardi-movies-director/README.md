@@ -33,6 +33,14 @@ your electricity.
   with speech or -14 LUFS for a music video, and the film's card shows the
   loudness and true peak measured on the finished file.
   See [Sound finish](#sound-finish).
+- **Finish the picture**: the movie cut has a "Picture finish" section. "Between
+  clips" joins the clips with a crossfade, a dip to black or white, a dissolve, a
+  wipe, a slide, a circle or a pixelize, lasting 0.2 to 2 seconds. "Fade film in"
+  and "Fade film out" take the whole film from black and back to black, with its
+  sound. "Look" gives every clip one grade: vintage, strong contrast, warm, cool,
+  rich, muted or black and white. You can add a `.cube` colour file of your own,
+  and a small picture shows the first clip with the look on it before you cut.
+  See [Picture finish](#picture-finish).
 - **Bring your own song and footage**: press "Add your own" above the reel and
   choose one or more files from this computer. A song joins the reel as a music
   take, footage as a video take and a picture as an image take. From there they
@@ -204,6 +212,42 @@ voice, not with recorded speech. Loudness readings on a film of only a few
 seconds are less reliable than on a longer one. The fades work on the
 soundtrack only, and the clips' own sound can be muted but not turned down.
 
+## Picture finish
+
+The "Picture finish" section of the movie cut works on the picture after the
+takes are chosen.
+
+- **Transitions.** A transition overlaps two clips, so the film is shorter by its
+  length at each join. A transition takes at most half of the clip on either
+  side. If you ask for more, it is shortened, or left as a cut when under a sixth
+  of a second would be left, and the film's card says so. With "Cut to the beat"
+  on, each clip runs on a little under the transition, so the film keeps its
+  length and the middle of every transition lands on the beat.
+- **Film fades.** These fade the picture to and from black and the whole mix to
+  and from silence. They are separate from "Fade music in" and "Fade music out",
+  which work on the soundtrack alone.
+- **Looks.** A look is applied to each clip, before any fade. The title card and
+  the credits keep their own colours. The built-in looks are made from ffmpeg's
+  own colour filters; no downloaded colour tables are bundled.
+- **Your own colour file.** "Add a .cube colour file" takes a plain 3D table of
+  up to 65 points a side, in the usual 0 to 1 range. The studio reads the numbers
+  and writes its own copy, so nothing else from the file is kept. A 1D table or
+  a file with other keywords is refused. Up to 50 are kept.
+
+A request to `/api/movie` that leaves these settings out gets plain cuts, no
+fades and no look.
+
+Sound and picture are joined separately. The picture of plain cuts is copied,
+which loses nothing. Each clip's sound is decoded, made exactly as long as its
+picture, and joined as one track. Joined by copying, the sound slipped about a
+fortieth of a second later at every cut, and a clip whose sound ended before its
+picture left a hole in the soundtrack.
+
+Not covered yet: the page sets one transition for the whole film. A clip can
+choose its own join only through the API (`transition` and
+`transition_seconds` on a clip). Transitions and looks were measured on flat
+colours and test tones, not judged by eye on real footage.
+
 ## Arena
 
 The arena is a blind test between the models installed on your machine, in the
@@ -292,7 +336,11 @@ authentication before exposing it to a network.
 | POST   | `/api/beat`        | `{style, bpm, bars, seed}` → a drum and bass beat as a music take |
 | POST   | `/api/jobs/<id>/master` | `{preset: "vocal", "music" or "music-quiet"}` → a mastered copy with its measured loudness |
 | POST   | `/api/jobs/<id>/last-frame` | A picture of the final frame of a finished video take |
-| POST   | `/api/movie`       | `{clips: [take ids], voice, music, music_volume, still_seconds, title}` → one MP4. Sound finish, all optional: `duck` (0 to 1, 0 is off), `fade_in` and `fade_out` (0 to 5 seconds), `voice_start` (0 to 600 seconds; left out, the voice starts when the title card ends), `mute_clips` (true or false), `loudness` ("off", "auto", "speech" or "music"). A levelled film carries `lufs`, `true_peak` and `target_lufs` |
+| POST   | `/api/movie`       | `{clips: [take ids], voice, music, music_volume, still_seconds, title}` → one MP4. Sound finish, all optional: `duck` (0 to 1, 0 is off), `fade_in` and `fade_out` (0 to 5 seconds), `voice_start` (0 to 600 seconds; left out, the voice starts when the title card ends), `mute_clips` (true or false), `loudness` ("off", "auto", "speech" or "music"). A levelled film carries `lufs`, `true_peak` and `target_lufs`. Picture finish, all optional: `transition` ("cut" or a name from `/api/config`), `transition_seconds` (0.2 to 2), `film_fade_in` and `film_fade_out` (0 to 5 seconds), `look` (a look id) |
+| GET    | `/api/looks`       | The looks a film can take: the built-in ones, then the colour files added here |
+| POST   | `/api/looks`       | Multipart, one `.cube` file in `cube` (up to 16 MB): adds it as a look |
+| DELETE | `/api/looks/<id>`  | Remove a colour file that was added. The built-in looks stay |
+| GET    | `/api/jobs/<id>/look-preview?look=<id>` | One frame of a picture or video take with the look on it, as a small PNG |
 | POST   | `/api/upload`      | Multipart, one file in `image`, `audio` or `video`: adds it to the reel as an image, music or video take. `speech=1` makes sound a voice take. Pictures up to 25 MB, sound and video up to 500 MB |
 | GET    | `/api/jobs`        | Every take, newest first                            |
 | GET    | `/api/jobs/<id>`   | One take with status and progress                   |
@@ -308,7 +356,10 @@ The suite drives the full request → queue → render → library flow on the
 preview engine, and cuts real movies with ffmpeg. It uploads sound and video in
 each listed format and reads the studio's copies back. For the sound finish it
 reads the finished films back and measures the ducking, the fades, where the
-voice starts and the loudness. The model paths have not
+voice starts and the loudness. For the picture finish it reads every frame of
+the finished films and checks the blend at the middle of a transition, the
+black at each end of a fade and the colours under a look, and it checks that
+sound and picture are still together at the last clip of a film. The model paths have not
 been run, since they need the weights (and, except for Kokoro, a GPU): the
 picture, video and music pipelines follow the signatures in diffusers 0.42,
 and the voice path follows the `kokoro` 0.7 package.

@@ -32,7 +32,7 @@ const state = {
   config: null, kind: "video", model: null, jobs: new Map(),
   directions: new Set(), start: null, show: "all",
   cut: { clips: [], voice: null, music: null, volume: 0.35 },
-  battles: [], leaderboard: {}, dismissed: new Set(),
+  battles: [], leaderboard: {}, dismissed: new Set(), looks: [],
   justVoted: new Set(),   // battles voted in this visit stay on screen so the reveal can be read
 };
 
@@ -228,6 +228,84 @@ function renderCut() {
   $("cutVoiceRow").hidden = !cut.voice;
   $("cutFadeRow").hidden = !cut.music;
   $("cutDuckAmount").disabled = !$("cutDuck").checked;
+  showLookPreview();
+}
+
+/* ---------- Picture finish: transitions, film fades and looks ---------- */
+
+const lookName = (id) => state.looks.find((look) => look.id === id)?.name || "";
+const transitionName = (id) => state.config.transitions.find((t) => t.id === id)?.name || "";
+
+// The list of looks: the built-in ones, then the colour files added here. `choose` is the one to select.
+function fillLooks(choose) {
+  fillSelect($("cutLook"), state.looks.map((look) => [look.id, look.yours ? `${look.name} (yours)` : look.name]), true);
+  if (choose) setOption($("cutLook"), choose);
+  showLookChoice();
+}
+
+// The first clip of the cut with the chosen look on it, so the grade can be judged before the film is cut.
+function showLookPreview() {
+  const look = $("cutLook").value || "none";
+  const first = state.cut.clips.map((id) => state.jobs.get(id)).find((job) => job && job.status === "done");
+  const img = $("cutLookPreview");
+  if (!first || look === "none") { img.hidden = true; return; }
+  const src = `/api/jobs/${first.id}/look-preview?look=${encodeURIComponent(look)}`;
+  if (img.getAttribute("src") !== src) img.src = src;
+  img.alt = `The first clip with the ${lookName(look)} look`;
+  img.hidden = false;
+}
+
+function showLookChoice() {
+  const look = state.looks.find((one) => one.id === $("cutLook").value);
+  $("cutCubeRemove").hidden = !(look && look.yours);      // only a colour file added here can be removed
+  showLookPreview();
+}
+
+function setupPictureFinish() {
+  state.looks = state.config.looks;
+  fillSelect($("cutTransition"), [["cut", "Cut"], ...state.config.transitions.map((t) => [t.id, t.name])]);
+  const showOverlap = () => { $("cutOverlapField").hidden = $("cutTransition").value === "cut"; };
+  $("cutTransition").onchange = showOverlap;
+  showOverlap();
+  fillLooks("none");
+  $("cutLook").onchange = showLookChoice;
+  $("cutLookPreview").onerror = () => { $("cutLookPreview").hidden = true; };
+  $("cutCubeAdd").onclick = () => $("cutCube").click();
+  $("cutCube").onchange = async () => {
+    const file = $("cutCube").files[0];
+    $("cutCube").value = "";
+    if (!file) return;
+    showError("");
+    const form = new FormData();
+    form.append("cube", file);
+    try {
+      const added = await api("/api/looks", { method: "POST", body: form });
+      state.looks = (await api("/api/looks")).looks;
+      fillLooks(added.id);
+    } catch (e) {
+      showError(e.message);
+    }
+  };
+  $("cutCubeRemove").onclick = async () => {
+    showError("");
+    try {
+      await api(`/api/looks/${encodeURIComponent($("cutLook").value)}`, { method: "DELETE" });
+      state.looks = (await api("/api/looks")).looks;
+      fillLooks("none");
+    } catch (e) {
+      showError(e.message);
+    }
+  };
+}
+
+// The picture finish as the movie request takes it. A blank fade is sent blank, which means none.
+function pictureFinish() {
+  const transition = $("cutTransition").value || "cut";
+  return {
+    transition, transition_seconds: transition === "cut" ? "" : $("cutOverlap").value,
+    film_fade_in: $("cutFilmFadeIn").value, film_fade_out: $("cutFilmFadeOut").value,
+    look: $("cutLook").value || "none",
+  };
 }
 
 // The sound finish as the movie request takes it. A row that is hidden does not apply to this cut,
@@ -254,7 +332,7 @@ $("cutGo").onclick = async () => {
       clips: cut.clips.map((id) => ({ id, ...cut.timing[id] })), voice: cut.voice, music: cut.music,
       music_volume: cut.volume, title: $("cutTitle").value,
       title_card: $("cutTitleCard").checked, credits: $("cutCredits").value,
-      beat_sync: $("cutBeat").checked, ...soundFinish(cut),
+      beat_sync: $("cutBeat").checked, ...soundFinish(cut), ...pictureFinish(),
     });
     state.jobs.set(job.id, job);
     state.cut = { clips: [], voice: null, music: null, volume: cut.volume, timing: {} };
@@ -528,6 +606,8 @@ function takeCard(job, number) {
   if (job.voice) info.push(job.voice, `pace ${job.speed}×`);
   if (job.lyrics) info.push("with lyrics");
   if (job.bpm) info.push(`cut to ${job.bpm} BPM`);
+  if (job.kind === "movie" && job.transition && job.transition !== "cut") info.push(transitionName(job.transition) || "transitions");
+  if (job.kind === "movie" && job.look && job.look !== "none") info.push(`${lookName(job.look) || "a removed"} look`);
   if (job.lufs != null) info.push(`${job.lufs} LUFS`, `peak ${job.true_peak} dBTP`);
   if (job.kind === "movie" && job.voice_file) info.push("voiceover");
   if (job.kind === "movie" && job.music_file) info.push("soundtrack");
@@ -623,6 +703,14 @@ function reuseTake(job) {
     }
     $("cutMute").checked = Boolean(job.mute_clips);
     setOption($("cutLoudness"), job.loudness || "off");
+    // The picture finish. A look that was removed since is not in the list, so the choice stays as it is.
+    setOption($("cutTransition"), job.transition || "cut");
+    $("cutOverlapField").hidden = $("cutTransition").value === "cut";
+    if (job.transition_seconds) $("cutOverlap").value = job.transition_seconds;
+    $("cutFilmFadeIn").value = job.film_fade_in || "";
+    $("cutFilmFadeOut").value = job.film_fade_out || "";
+    setOption($("cutLook"), job.look || "none");
+    showLookChoice();
     renderCut();
     $("cut").scrollIntoView({ behavior: "smooth", block: "nearest" });
     return;
@@ -936,6 +1024,7 @@ $("viewer").addEventListener("click", (event) => { if (event.target === $("viewe
   renderChips();
   setupSpeech();
   setupBeatMaker();
+  setupPictureFinish();
   updateContextCount();
   renderControls();
   renderCut();

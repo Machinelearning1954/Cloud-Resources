@@ -11,13 +11,12 @@ import os
 import queue
 import random
 import shutil
-import subprocess
 import tempfile
 import threading
 import time
 import uuid
 
-from flask import Flask, Request, jsonify, request, send_from_directory
+from flask import Flask, Request, Response, jsonify, request, send_from_directory
 
 import arena
 import audio
@@ -44,6 +43,14 @@ NOT_MEDIA = ("That file is not sound or video this studio can read. "
 TRASH_SECONDS = 30       # how long a deleted take can be restored with Undo
 MAX_FADE_SECONDS = 5.0
 MAX_VOICE_START = 600.0  # seconds into the film; a clip can be no longer than this either
+MAX_CUBE_BYTES = 16 * MB # one colour table; the largest in common use, 65 points a side, is about 8 MB of text
+MAX_LOOKS = 50           # colour tables kept at once (protects the disk; not a usage cap)
+NOT_CUBE = ("That file is not a colour table this studio can read. It takes a 3D .cube file "
+            f"of up to {movie.MAX_CUBE_SIDE} points a side, with the usual 0 to 1 range.")
+
+
+class BadChoice(ValueError):
+    """A setting in a movie request that cannot be used. Its message is the one the person is shown."""
 
 
 def read_context(body: dict, kind: str) -> tuple[str, str | None]:
@@ -68,10 +75,28 @@ def read_settings(body: dict) -> tuple[str, str, list[str]]:
     return scene, look, directions
 
 
-def read_clip(item) -> tuple[str | None, dict]:
-    """One entry of a movie's clip list: a take id, or {id, hold, start, length} with timing for that clip.
+def read_transition(value) -> str:
+    """How one clip passes into the next: "cut", or a transition the installed ffmpeg can do. Raises BadChoice."""
+    offered = ["cut", *movie.transitions(movie.ffmpeg_path())]
+    if not isinstance(value, str) or value not in offered:
+        raise BadChoice("Choose a transition: " + ", ".join(offered) + ".")
+    return value
 
-    hold is how long a still stays up; start and length trim a video. Raises ValueError on bad numbers.
+
+def read_overlap(value) -> float:
+    """How long a transition lasts, in seconds. Raises BadChoice."""
+    seconds = read_number(value, movie.MIN_OVERLAP, movie.MAX_OVERLAP)
+    if seconds is None:
+        raise BadChoice(f"A transition lasts from {movie.MIN_OVERLAP:g} to {movie.MAX_OVERLAP:g} seconds.")
+    return seconds
+
+
+def read_clip(item) -> tuple[str | None, dict]:
+    """One entry of a movie's clip list: a take id, or {id, hold, start, length, transition, transition_seconds}.
+
+    hold is how long a still stays up; start and length trim a video. transition and
+    transition_seconds are for the join into whatever follows this clip, and a clip without them
+    takes the film's. Raises ValueError on bad numbers and BadChoice on a bad transition.
     """
     if isinstance(item, str):
         return item, {}
@@ -84,6 +109,10 @@ def read_clip(item) -> tuple[str | None, dict]:
         timing["start"] = max(0.0, float(item["start"]))
     if item.get("length") not in (None, ""):
         timing["length"] = max(0.5, min(600.0, float(item["length"])))
+    if item.get("transition") not in (None, ""):
+        timing["transition"] = read_transition(item["transition"])
+    if item.get("transition_seconds") not in (None, ""):
+        timing["transition_seconds"] = read_overlap(item["transition_seconds"])
     return item["id"], timing
 
 
@@ -130,6 +159,36 @@ def read_finish(body: dict) -> tuple[dict, str | None]:
         return {}, "Choose how to level the film: " + ", ".join(choices) + "."
     finish["loudness"] = loudness
     return finish, None
+
+
+def read_picture(body: dict, added_looks) -> tuple[dict, str | None]:
+    """The picture finish of a movie: how its clips are joined, the film's own fades and its look.
+
+    Every setting is optional. Left out, the clips are joined by plain cuts, the film does not fade
+    and no look is applied, which is the film as it was always cut. `added_looks` holds the ids of
+    the colour tables people added. Returns (settings, error); error is None when they are usable.
+    """
+    picture = {"transition": "cut", "transition_seconds": movie.USUAL_OVERLAP,
+               "film_fade_in": 0.0, "film_fade_out": 0.0, "look": "none"}
+    try:
+        if body.get("transition") not in (None, ""):
+            picture["transition"] = read_transition(body["transition"])
+        if body.get("transition_seconds") not in (None, ""):
+            picture["transition_seconds"] = read_overlap(body["transition_seconds"])
+    except BadChoice as problem:
+        return {}, str(problem)
+    for key in ("film_fade_in", "film_fade_out"):
+        if body.get(key) in (None, ""):
+            continue
+        seconds = read_number(body[key], 0.0, MAX_FADE_SECONDS)
+        if seconds is None:
+            return {}, f"A fade takes from 0 to {MAX_FADE_SECONDS:g} seconds."
+        picture[key] = seconds
+    look = body.get("look") or "none"
+    if not isinstance(look, str) or not (look in movie.LOOKS or look in added_looks):
+        return {}, "Choose a look: " + ", ".join(movie.LOOKS) + ", or a colour file you added."
+    picture["look"] = look
+    return picture, None
 
 
 class StudioRequest(Request):
@@ -216,6 +275,32 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             json.dump(list(battles.values()), f)
         os.replace(tmp, battles_path)
 
+    # Colour tables people added. The files sit in a dot folder, which /media never serves, under
+    # names chosen here. looks.json keeps what each one is called.
+    looks_dir = os.path.join(out_dir, ".looks")
+    looks_path = os.path.join(out_dir, "looks.json")
+    looks: dict[str, dict] = {}
+    if os.path.exists(looks_path):
+        try:
+            with open(looks_path) as f:
+                for look in json.load(f):
+                    if movie.LOOK_ID.fullmatch(look["id"]) and os.path.exists(os.path.join(looks_dir, look["id"] + ".cube")):
+                        looks[look["id"]] = look
+        except (OSError, ValueError, KeyError, TypeError):
+            app.logger.warning("Could not read %s; starting with the built-in looks only", looks_path)
+
+    def save_looks():
+        tmp = looks_path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(list(looks.values()), f)
+        os.replace(tmp, looks_path)
+
+    def look_list() -> list[dict]:
+        """Every look a film can have: the built-in ones, then the colour tables people added, oldest first."""
+        own = sorted(looks.values(), key=lambda look: look["created"])
+        return ([{"id": key, "name": look[0], "yours": False} for key, look in movie.LOOKS.items()]
+                + [{"id": look["id"], "name": look["name"], "yours": True} for look in own])
+
     def shown(job: dict) -> dict:
         """A take as the browser may see it: the model stays hidden while its battle is unvoted."""
         view = dict(job)
@@ -294,6 +379,9 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             beat_styles=[{"id": key, "name": style[0], "bpm": style[1], "rows": audio.style_rows(key)}
                          for key, style in audio.BEAT_STYLES.items()],
             beat_voices=list(audio.BEAT_VOICES),
+            # Only the transitions the installed ffmpeg lists are offered.
+            transitions=[{"id": name, "name": movie.XFADES[name]} for name in movie.transitions(movie.ffmpeg_path())],
+            looks=look_list(),
             aspects={kind: list(sizes) for kind, sizes in ASPECTS.items()},
             plan={"price": 0, "credits": "unlimited", "subscription": None},
             max_batch=MAX_BATCH,
@@ -505,10 +593,16 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             volume = max(0.0, min(1.0, float(body.get("music_volume", 0.35))))
             still = max(1.0, min(15.0, float(body.get("still_seconds", 3))))
             specs = [read_clip(item) for item in clip_ids]
+        except BadChoice as problem:
+            return jsonify(error=str(problem)), 400
         except (TypeError, ValueError):
             return jsonify(error="Volume, hold, start and length must be numbers."), 400
         clip_ids = [spec[0] for spec in specs]
         finish, problem = read_finish(body)
+        if problem:
+            return jsonify(error=problem), 400
+        with lock:
+            picture, problem = read_picture(body, set(looks))
         if problem:
             return jsonify(error=problem), 400
 
@@ -551,6 +645,9 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
                 "fade_out": finish["fade_out"] if "music" in tracks else 0.0,
                 "voice_start": finish["voice_start"] if "voice" in tracks else None,
                 "mute_clips": finish["mute_clips"], "loudness": finish["loudness"],
+                # The picture finish. film_fade_in and film_fade_out fade the picture and all of the
+                # sound; fade_in and fade_out above are the soundtrack's own.
+                **picture,
                 "placeholder": any(t.get("placeholder") for t in used),
                 "status": "queued", "progress": 0.0, "created": time.time(),
             }
@@ -651,6 +748,80 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             jobs[job_id] = job
             save_library()
         return jsonify(dict(job)), 201
+
+    @app.get("/api/looks")
+    def list_looks():
+        with lock:
+            return jsonify(looks=look_list())
+
+    @app.post("/api/looks")
+    def add_look():
+        """Add a colour table from a .cube file, so a movie can take it as its look."""
+        files = request.files.getlist("cube")
+        if len(files) != 1:
+            return jsonify(error="Choose one .cube file."), 400
+        sent = files[0]
+        if sent_bytes(sent) > MAX_CUBE_BYTES:
+            return jsonify(error=f"A .cube file can be up to {MAX_CUBE_BYTES // MB} MB."), 413
+        try:
+            text = sent.stream.read().decode("utf-8-sig")
+        except UnicodeDecodeError:
+            return jsonify(error=NOT_CUBE), 400
+        table = movie.read_cube(text)
+        if table is None:
+            return jsonify(error=NOT_CUBE), 400
+        # The name is only ever shown. The file is written from the numbers that were read, under a
+        # name chosen here, so nothing else from the upload is kept or reaches ffmpeg.
+        name = os.path.splitext(os.path.basename(sent.filename or ""))[0].strip()[:60] or "Your look"
+        look = {"id": uuid.uuid4().hex, "name": name, "side": table[0], "created": time.time()}
+        with lock:
+            if len(looks) >= MAX_LOOKS:
+                return jsonify(error=f"The studio keeps up to {MAX_LOOKS} added looks. Remove one first."), 400
+            os.makedirs(looks_dir, exist_ok=True)
+            movie.write_cube(os.path.join(looks_dir, look["id"] + ".cube"), *table)
+            looks[look["id"]] = look
+            save_looks()
+        return jsonify(id=look["id"], name=name, yours=True), 201
+
+    @app.delete("/api/looks/<look_id>")
+    def remove_look(look_id):
+        """Remove a colour table that was added. The built-in looks stay."""
+        if look_id in movie.LOOKS:
+            return jsonify(error="The built-in looks cannot be removed."), 400
+        with lock:
+            if looks.pop(look_id, None) is None:
+                return jsonify(error="No such look."), 404
+            save_looks()
+            try:
+                os.remove(os.path.join(looks_dir, look_id + ".cube"))
+            except OSError:
+                pass
+        return jsonify(ok=True)
+
+    @app.get("/api/jobs/<job_id>/look-preview")
+    def look_preview(job_id):
+        """One frame of a take with a look on it, so the grade can be judged before the film is cut."""
+        exe = movie.ffmpeg_path()
+        if not exe:
+            return jsonify(error="ffmpeg is not installed, so a look cannot be previewed on this machine."), 400
+        look = request.args.get("look") or "none"
+        with lock:
+            if not (look in movie.LOOKS or look in looks):
+                return jsonify(error="Choose a look: " + ", ".join(movie.LOOKS) + ", or a colour file you added."), 400
+            take = jobs.get(job_id)
+            if take is None:
+                return jsonify(error="No such take."), 404
+            if not (take["status"] == "done" and take.get("media") in ("image", "video", "animation")):
+                return jsonify(error="Only a finished picture or video take can be shown with a look."), 400
+            source, media = os.path.join(out_dir, take["file"]), take["media"]
+        try:
+            frame = movie.look_frame(exe, source, media, look, looks_dir)
+        except RuntimeError as exc:           # the colour table was removed a moment ago
+            return jsonify(error=str(exc)), 400
+        if frame is None:
+            return jsonify(error="The studio could not read a frame of that take."), 500
+        # A take's file and a look's table never change, so the browser may keep the frame for a while.
+        return Response(frame, mimetype="image/png", headers={"Cache-Control": "private, max-age=300"})
 
     @app.errorhandler(413)
     def too_large(_error):

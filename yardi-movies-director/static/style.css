@@ -322,3 +322,6 @@ dialog#viewer form { margin-top: 8px; text-align: right; }
 .cut-row .cut-field select { flex: 0 1 auto; width: auto; min-width: 0; padding: 4px 6px; }
 .cut-sound .hint { margin: 0; }
 .cut-sound > .hint { margin-top: 8px; }
+
+/* Picture finish: the first clip, shown small with the chosen look on it */
+.look-preview { display: block; width: 160px; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }

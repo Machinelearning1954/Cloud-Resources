@@ -225,6 +225,31 @@
         </div>
         <p class="hint" id="cutLoudnessHint">Automatic levels the film to -16 LUFS with a voiceover and -14 without. The film's card shows the loudness and the peak that were measured.</p>
       </fieldset>
+      <fieldset class="cut-sound" id="cutPicture">
+        <legend>Picture finish</legend>
+        <div class="cut-row">
+          <label class="cut-field"><span>Between clips</span>
+            <select id="cutTransition" aria-label="How one clip passes into the next" aria-describedby="cutTransitionHint"></select></label>
+          <label class="cut-field" id="cutOverlapField" hidden><span>lasting</span>
+            <input id="cutOverlap" type="number" min="0.2" max="2" step="0.1" value="0.5" aria-label="How long each transition lasts, in seconds"><span>s</span></label>
+        </div>
+        <p class="hint" id="cutTransitionHint">A transition overlaps two clips, so the film gets shorter by its length at each join. Cut to the beat keeps the film's length and puts the middle of each transition on the beat.</p>
+        <div class="cut-row">
+          <label class="cut-field"><span>Fade film in</span>
+            <input id="cutFilmFadeIn" type="number" min="0" max="5" step="0.5" placeholder="0" aria-label="Fade the film in from black, in seconds"><span>s</span></label>
+          <label class="cut-field"><span>Fade film out</span>
+            <input id="cutFilmFadeOut" type="number" min="0" max="5" step="0.5" placeholder="0" aria-label="Fade the film out to black, in seconds"><span>s</span></label>
+        </div>
+        <div class="cut-row">
+          <label class="cut-field"><span>Look</span>
+            <select id="cutLook" aria-describedby="cutLookHint"></select></label>
+          <button type="button" class="link" id="cutCubeAdd">Add a .cube colour file</button>
+          <input id="cutCube" type="file" accept=".cube" hidden>
+          <button type="button" class="link" id="cutCubeRemove" hidden>Remove this look</button>
+        </div>
+        <img id="cutLookPreview" class="look-preview" alt="" hidden>
+        <p class="hint" id="cutLookHint">A look grades every clip the same way. The title card and the credits keep their own colours.</p>
+      </fieldset>
     </section>
     <div class="takes" id="takes"></div>
     <p class="empty" id="empty">No takes yet. Describe a scene and call “Action!”</p>
