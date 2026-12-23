@@ -18,6 +18,7 @@ import unicodedata
 
 # These limits protect the machine and the page. They are not usage caps.
 MAX_BYTES = 512 * 1024      # one imported file; three hours of subtitles is about 150 KB of text
+MAX_ROW_CHARS = 2000        # one row of an imported file; a caption is 200 characters, and fifty word times add 500
 MAX_LINES = 500             # lines in a track
 MAX_LINE_CHARS = 200        # characters in one line
 MAX_LINE_WORDS = 50         # words with their own times in one line
@@ -29,7 +30,7 @@ LINE_WORDS = 7              # a caption made from spoken words holds about this 
 LINE_CHARS = 42             # and about this many characters, the usual width of a subtitle
 
 STYLES = {"clean": "Clean", "karaoke": "Karaoke", "lower-third": "Lower third"}
-READS = "It takes .srt files (00:00:01,000 --> 00:00:04,000) and .lrc files ([00:12.50])."
+READS = "It takes .srt files (00:00:01,000 --> 00:00:04,000), .vtt files (WEBVTT on the first line) and .lrc files ([00:12.50])."
 
 
 def clean(text) -> str:
@@ -207,6 +208,10 @@ def from_words(words: list[dict], offset: float = 0.0, until: float | None = Non
 
 
 # ---------- Readers ----------
+# An uploaded file is read row by row, and every reader's work grows no faster than the file does.
+# A row is checked for length before any pattern sees it, every pattern is tried at one known
+# place in a row, and every run of digits in a pattern has a longest length. A reader that
+# searched a whole file for a time took minutes over a file of nothing but digits.
 
 def _decode(data: bytes) -> str:
     """The text of an uploaded file, whatever it was saved as.
@@ -222,16 +227,36 @@ def _decode(data: bytes) -> str:
             text = data.decode("utf-8-sig")
         except UnicodeDecodeError:
             text = data.decode("cp1252", errors="replace")
-    return text.replace("\r\n", "\n").replace("\r", "\n")
+    return text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _rows(data: bytes) -> tuple[list[str] | None, str | None]:
+    """The rows of an uploaded file with the space around each taken off, or the reason it is not read: (rows, reason)."""
+    if len(data) > MAX_BYTES:
+        return None, f"That file is larger than {MAX_BYTES // 1024} KB. A captions file is plain text and far smaller."
+    rows = [row.strip() for row in _decode(data).split("\n")]
+    for n, row in enumerate(rows, start=1):
+        if len(row) > MAX_ROW_CHARS:
+            return None, f"Line {n} of that file is longer than {MAX_ROW_CHARS} characters. A line of a captions file is far shorter."
+    return rows, None
 
 
 def _seconds(hours, minutes, seconds, fraction) -> float:
     return int(hours or 0) * 3600 + int(minutes) * 60 + int(seconds) + (float("0." + fraction) if fraction else 0.0)
 
 
-_CUE = re.compile(r"(?:(\d+):)?(\d{1,3}):(\d{1,2})(?:[,.](\d{1,3}))?\s*-->\s*(?:(\d+):)?(\d{1,3}):(\d{1,2})(?:[,.](\d{1,3}))?")
+# One time as .srt and .vtt write it: hours are optional, and the fraction follows a comma or a full stop.
+_CLOCK = r"(?:([0-9]{1,4}):)?([0-9]{1,3}):([0-9]{1,2})(?:[,.]([0-9]{1,3}))?"
+# A cue's own row begins with its two times and an arrow between them. WebVTT may put settings after them.
+_CUE = re.compile(_CLOCK + r"[ \t]*-->[ \t]*" + _CLOCK + r"(?![^ \t])")
 # The few tags subtitle files carry: <i>, <b>, <u>, <s>, <font ...>, and a position such as {\an8}.
 _SRT_TAGS = re.compile(r"</?(?:i|b|u|s|font)(?:\s[^<>]*)?>|\{\\[^{}]*\}", re.I)
+# What WebVTT allows inside a cue's text: a reading aid written over a word, which is dropped with what
+# it says; the tags for a voice, a class, a language and a style of letter; and a time inside the text.
+_VTT_TAGS = re.compile(r"<rt(?:[ \t.][^<>]*)?>[^<>]*</rt>|</?(?:c|v|i|b|u|lang|ruby|rt)(?:[ \t.][^<>]*)?>"
+                       r"|<(?:[0-9]{1,4}:)?[0-9]{1,3}:[0-9]{1,2}(?:[.,][0-9]{1,3})?>", re.I)
+_VTT_ESCAPES = {"amp": "&", "lt": "<", "gt": ">", "nbsp": "\u00a0", "lrm": "\u200e", "rlm": "\u200f"}
+_VTT_ESCAPE = re.compile(r"&(amp|lt|gt|nbsp|lrm|rlm);")
 
 
 def _tidy(found: list[dict]) -> tuple[list[dict] | None, str | None]:
@@ -270,91 +295,149 @@ def _tidy(found: list[dict]) -> tuple[list[dict] | None, str | None]:
     return track, None
 
 
-def read_srt(data: bytes) -> tuple[list[dict] | None, str | None]:
-    """The track in a SubRip (.srt) file: (track, reason). One of the two is None.
+def _cue_time(row: str):
+    """The two times of a cue's own row, or None for any other row. A row with no arrow is not looked at further."""
+    return _CUE.match(row) if "-->" in row else None
 
-    A cue is a line of two times with an arrow between them and the text under it, up to the next
-    blank line. The text's lines are joined into one. The numbers above the cues are not needed
-    and not read. A cue with no text, or one that ends before it starts, is left out.
+
+def _cues(rows: list[str]) -> tuple[list[dict] | None, str | None]:
+    """The cues of an .srt or a .vtt file, each {"start", "end", "parts"}, or the reason there are too many: (cues, reason).
+
+    A cue is a row of two times with an arrow between them and the text under it, up to the next
+    blank row. Inside a cue every row is text, whatever it begins with. A row that belongs to no
+    cue is passed over. That covers the numbers and names above the cues, and in WebVTT the
+    header and the NOTE, STYLE and REGION blocks, none of which may hold an arrow.
     """
-    if len(data) > MAX_BYTES:
-        return None, f"That file is larger than {MAX_BYTES // 1024} KB. A captions file is plain text and far smaller."
     found, cue = [], None
-    for raw in _decode(data).split("\n"):
-        line = raw.strip()
-        times = _CUE.search(line) if "-->" in line else None
+    for row in rows:
+        times = _cue_time(row)
         if times:
             cue = {"start": _seconds(*times.group(1, 2, 3, 4)), "end": _seconds(*times.group(5, 6, 7, 8)), "parts": []}
             found.append(cue)
             if len(found) > 4 * MAX_LINES:
                 return None, f"That file has more than {MAX_LINES} captions."
-        elif not line:
+        elif not row:
             cue = None
         elif cue is not None:
-            cue["parts"].append(line)
+            cue["parts"].append(row)
+    return found, None
+
+
+def _lines(found: list[dict], plain) -> tuple[list[dict] | None, str | None]:
+    """Cues as a track. `plain` takes a cue's text as the file has it and gives it back with the file's own markup undone."""
     lines = []
     for cue in found:
-        text = clean(_SRT_TAGS.sub("", " ".join(cue["parts"])))
-        if text and cue["end"] > cue["start"]:
+        text = clean(plain(" ".join(cue["parts"])))
+        if _seen(text) and cue["end"] > cue["start"]:
             lines.append({"start": cue["start"], "end": cue["end"], "text": text, "words": []})
     return _tidy(lines)
 
 
-_LRC_TIME = re.compile(r"\[(\d{1,4}):(\d{1,2})(?:[.:](\d{1,3}))?\]")
-_LRC_WORD = re.compile(r"<(\d{1,4}):(\d{1,2})(?:[.:](\d{1,3}))?>")
+def _srt(rows: list[str]) -> tuple[list[dict] | None, str | None]:
+    found, reason = _cues(rows)
+    return (None, reason) if reason else _lines(found, lambda text: _SRT_TAGS.sub("", text))
 
 
-def read_lrc(data: bytes) -> tuple[list[dict] | None, str | None]:
-    """The track in a lyrics (.lrc) file: (track, reason). One of the two is None.
+def _vtt_text(text: str) -> str:
+    """A WebVTT cue's text as plain text: its tags dropped, and then its escapes undone, each once.
 
-    A line is one or more [mm:ss.xx] times and then its text; several times repeat the line.
-    Inside the text, <mm:ss.xx> before a word is that word's own time, and one after the last word
-    is where it ends. The format gives a line no end, so a line stays up until the next time in
-    the file, which may be a time with no text, and for at most MAX_HOLD seconds when it has no
-    word times to say otherwise. The last line stays for LAST_SECONDS.
-    Tags such as [ar:...] and [offset:...] are skipped: an offset is not applied.
+    The order matters. "&lt;i&gt;" is how the format writes the three characters "<i>" as text,
+    and they must come out as text and not be taken for a tag.
     """
-    if len(data) > MAX_BYTES:
-        return None, f"That file is larger than {MAX_BYTES // 1024} KB. A captions file is plain text and far smaller."
-    entries = []                                  # (start, text, marks): marks are the word times inside the text
-    for raw in _decode(data).split("\n"):
-        line, at, starts = raw.strip(), 0, []
-        while True:
-            tag = _LRC_TIME.match(line, at)
+    return _VTT_ESCAPE.sub(lambda found: _VTT_ESCAPES[found.group(1)], _VTT_TAGS.sub("", text))
+
+
+def _vtt(rows: list[str]) -> tuple[list[dict] | None, str | None]:
+    found, reason = _cues(rows)
+    return (None, reason) if reason else _lines(found, _vtt_text)
+
+
+def read_srt(data: bytes) -> tuple[list[dict] | None, str | None]:
+    """The track in a SubRip (.srt) file: (track, reason). One of the two is None.
+
+    A cue is a row that begins with two times and an arrow between them, and the text under it,
+    up to the next blank row. The text's rows are joined into one line. The numbers above the cues
+    are not needed and not read. A cue with no text, or one that ends before it starts, is left out.
+    """
+    rows, reason = _rows(data)
+    return (None, reason) if reason else _srt(rows)
+
+
+def read_vtt(data: bytes) -> tuple[list[dict] | None, str | None]:
+    """The track in a WebVTT (.vtt) file: (track, reason). One of the two is None.
+
+    It is read as read_srt() reads, with what WebVTT adds: the header, the names above cues and
+    the NOTE, STYLE and REGION blocks are passed over, settings after a cue's times are not
+    used, tags inside the text are dropped, and the format's escapes for &, <, >, a hard space
+    and the two direction marks are undone. Any other "&...;" is left as it is written.
+    """
+    rows, reason = _rows(data)
+    return (None, reason) if reason else _vtt(rows)
+
+
+_LRC_TIME = re.compile(r"\[([0-9]{1,4}):([0-9]{1,2})(?:[.:]([0-9]{1,3}))?\]")
+_LRC_WORD = re.compile(r"<([0-9]{1,4}):([0-9]{1,2})(?:[.:]([0-9]{1,3}))?>")
+
+
+def _lrc(rows: list[str]) -> tuple[list[dict] | None, str | None]:
+    entries = []                                  # (start, text, pieces): pieces are the text cut at the word times inside it
+    for row in rows:
+        at, starts = 0, []
+        while row.startswith("[", at):
+            tag = _LRC_TIME.match(row, at)
             if not tag:
                 break
             starts.append(_seconds(None, *tag.groups()))
             at = tag.end()
         if not starts:
             continue
-        rest, pieces, last = line[at:], [], 0
+        rest, pieces, last = row[at:], [], 0
         for mark in _LRC_WORD.finditer(rest):
             pieces.append(rest[last:mark.start()])
             pieces.append(_seconds(None, *mark.groups()))
             last = mark.end()
         pieces.append(rest[last:])
-        for start in starts:
-            entries.append((start, pieces if len(starts) == 1 else ["".join(p for p in pieces if isinstance(p, str))]))
+        text = clean("".join(piece for piece in pieces if isinstance(piece, str)))
+        for start in starts:                      # a line given at several times is repeated, without its word times
+            entries.append((start, text, pieces if len(starts) == 1 else [text]))
         if len(entries) > 4 * MAX_LINES:
             return None, f"That file has more than {MAX_LINES} captions."
     entries.sort(key=lambda entry: entry[0])
+    # The next time in the file after each entry's own, found in one walk back from the end.
+    later, coming = [None] * len(entries), None
+    for i in range(len(entries) - 2, -1, -1):
+        if entries[i + 1][0] > entries[i][0]:
+            coming = entries[i + 1][0]
+        later[i] = coming
     lines = []
-    for i, (start, pieces) in enumerate(entries):
-        text = clean("".join(piece for piece in pieces if isinstance(piece, str)))
-        if not text:
+    for (start, text, pieces), after in zip(entries, later):
+        if not _seen(text):
             continue                              # a time with no text only ends the line before it
-        later = next((other[0] for other in entries[i + 1:] if other[0] > start), None)
         marks = [piece for piece in pieces if not isinstance(piece, str)]
         tail = marks[-1] if marks and not clean(pieces[-1]) else None       # a time after the last word: where it ends
-        if later is not None and later - start <= MAX_HOLD:
-            end = later
+        if after is not None and after - start <= MAX_HOLD:
+            end = after
         elif tail is not None and tail > start:
-            end = tail if later is None else min(tail, later)
+            end = tail if after is None else min(tail, after)
         else:
-            end = start + (MAX_HOLD if later is not None else LAST_SECONDS)
+            end = start + (MAX_HOLD if after is not None else LAST_SECONDS)
         words = _lrc_words(pieces, start, end)
         lines.append({"start": start, "end": end, "text": " ".join(w["text"] for w in words) if words else text, "words": words})
     return _tidy(lines)
+
+
+def read_lrc(data: bytes) -> tuple[list[dict] | None, str | None]:
+    """The track in a lyrics (.lrc) file: (track, reason). One of the two is None.
+
+    A line is a row that begins with one or more [mm:ss.xx] times, and then its text; several
+    times repeat the line. Inside the text, <mm:ss.xx> before a word is that word's own time, and
+    one after the last word is where it ends. The format gives a line no end, so a line stays up
+    until the next time in the file, which may be a time with no text, and for at most MAX_HOLD
+    seconds when it has no word times to say otherwise. The last line stays for LAST_SECONDS.
+    Tags such as [ar:...] and [offset:...] are skipped: an offset is not applied.
+    """
+    rows, reason = _rows(data)
+    return (None, reason) if reason else _lrc(rows)
 
 
 def _lrc_words(pieces: list, start: float, end: float) -> list[dict]:
@@ -366,36 +449,54 @@ def _lrc_words(pieces: list, start: float, end: float) -> list[dict]:
     """
     if not any(not isinstance(piece, str) for piece in pieces):
         return []
+    # The mark that follows each piece, found in one walk back from the end. The last run of text ends with the line.
+    until, coming = [end] * len(pieces), end
+    for i in range(len(pieces) - 1, -1, -1):
+        until[i] = coming
+        if not isinstance(pieces[i], str):
+            coming = pieces[i]
     words, at, open_word = [], start, False       # open_word: the text so far stopped in the middle of a word
-    for i, piece in enumerate(pieces):
+    for piece, stop in zip(pieces, until):
         if not isinstance(piece, str):
             at = piece
             continue
         if not clean(piece):
             open_word = open_word and not piece
             continue
-        until = next((later for later in pieces[i + 1:] if not isinstance(later, str)), end)
-        if not start <= at <= until <= end:
+        if not start <= at <= stop <= end:
             return []
-        found = spread_words(piece, at, until)
+        found = [dict(word, text=[word["text"]]) for word in spread_words(piece, at, stop)]
         if words and open_word and not piece[0].isspace():
-            words[-1]["text"] += found[0]["text"]
+            words[-1]["text"] += found[0]["text"]             # the rest of a word that a mark stands in the middle of
             words[-1]["end"] = found[0]["end"]
             found = found[1:]
         words += found
         open_word = not piece[-1].isspace()
-    return words
+    return [dict(word, text="".join(word["text"])) for word in words]
 
 
 def read(data: bytes) -> tuple[list[dict] | None, str | None]:
-    """The track in an uploaded captions file: (track, reason). What is inside decides, not its name."""
-    if len(data) > MAX_BYTES:
-        return None, f"That file is larger than {MAX_BYTES // 1024} KB. A captions file is plain text and far smaller."
-    text = _decode(data)
-    if _CUE.search(text):
-        return read_srt(data)
-    if _LRC_TIME.search(text):
-        return read_lrc(data)
+    """The track in an uploaded captions file: (track, reason). What is inside decides, not its name.
+
+    The kind of file is decided row by row. A file whose first row is WEBVTT is WebVTT. Any other
+    is the kind of its first timed row: SubRip when that row is a cue's two times, lyrics when it
+    begins with a time in square brackets. So a lyric with an arrow in it, or a cue's text with a
+    square bracket in it, does not turn the file into the other kind.
+    """
+    rows, reason = _rows(data)
+    if reason:
+        return None, reason
+    try:
+        opening = next((row for row in rows if row), "")
+        if opening == "WEBVTT" or opening.startswith(("WEBVTT ", "WEBVTT\t")):
+            return _vtt(rows)
+        for row in rows:
+            if _cue_time(row):
+                return _srt(rows)
+            if row.startswith("[") and _LRC_TIME.match(row):
+                return _lrc(rows)
+    except (ArithmeticError, ValueError):         # no file is known to get here; if one does, it is refused, not a fault
+        pass
     return None, "No timed lines were found in that file. " + READS
 
 
@@ -497,17 +598,160 @@ def _ass_text(text: str) -> str:
     return clean(text).replace("\\", "/").replace("{", "(").replace("}", ")")
 
 
+# ---------- Rows ----------
+# The subtitle filter breaks a caption into rows at its spaces and nowhere else. A caption with no
+# spaces in it, a line of Chinese or Japanese or one very long word, was drawn as a single row that
+# ran off both sides of the frame. So a word wider than the frame's usable width is cut into pieces
+# here, and whoever draws the caption starts a new row between them.
+#
+# How wide a letter is depends on the font, and the font is only known where the film is drawn. The
+# figures below are shares of a style's letter size, and they are on the wide side of the fonts
+# measured: DejaVu Sans Bold, the widest of the usual defaults, sets the Latin ones, and a full-width
+# letter is never wider than the letter size itself. A piece judged to fit therefore does fit, and
+# the cost of judging wide is only that a very long word is sometimes cut a little early.
+
+def _letter(ch: str) -> float:
+    """About how wide one character is drawn, as a share of the letter size."""
+    if ch < "\x80":
+        return 0.35 if ch == " " else 0.95 if ch in "mwMW@%" else 0.75 if ch.isupper() or ch in "#&+<=>^~" else 0.62
+    kind = unicodedata.category(ch)
+    if kind in ("Mn", "Me", "Cf"):
+        return 0.0                                # an accent sits on its letter, and a joiner or a direction mark is not drawn
+    if unicodedata.east_asian_width(ch) in ("W", "F"):
+        return 1.0                                # Chinese, Japanese and Korean letters, and most picture signs
+    if "\u0e00" <= ch <= "\u0eff":
+        return 0.62                               # Thai and Lao are written without spaces too, in narrow letters
+    base = unicodedata.normalize("NFD", ch)[0]
+    if base < "\x80":
+        return _letter(base)                      # a Latin letter with an accent is as wide as the letter
+    return 1.15 if kind in ("Lu", "Lt") else 1.0  # the widest Cyrillic capitals are wider than their letter size
+
+
+def width(text: str) -> float:
+    """About how wide a piece of text is drawn, in letter sizes: a row of ten full-width letters is 10."""
+    return sum(_letter(ch) for ch in text)
+
+
+def _clusters(word: str) -> list[str]:
+    """A word as the smallest parts it may be cut into: each letter with the marks that belong to it.
+
+    An accent, a tone mark, a skin tone and a joiner stay with the letter before them, and the
+    letter after a joiner stays with it too, so a cut never leaves half of one sign on each row.
+    """
+    parts = []
+    for ch in word:
+        if parts and (unicodedata.category(ch) in ("Mn", "Mc", "Me", "Cf") or "\U0001f3fb" <= ch <= "\U0001f3ff"
+                      or parts[-1][-1] == "\u200d"):
+            parts[-1] += ch
+        else:
+            parts.append(ch)
+    return parts
+
+
+_NOT_FIRST = ("Pe", "Pf", "Po", "Lm")             # what does not begin a row: closing brackets and quotes, stops and commas, a long-vowel mark
+_NOT_LAST = ("Ps", "Pi")                          # what does not end one: opening brackets and quotes
+
+
+def pieces(word: str, room: float, wide=width) -> list[str]:
+    """A word cut into pieces that are each no wider than `room`, or the word alone when it already is.
+
+    `wide` measures text in the unit `room` is in: width() by default, in letter sizes, or the
+    drawer's own measure in pixels. The pieces come out about equally wide, so the last row is
+    not a stub. A cut is not made before a mark that closes or follows, such as a full stop, a
+    comma or a closing bracket, nor after an opening bracket, when a place up to three letters
+    earlier will do. A single letter wider than `room` is a piece of its own: nothing narrower can be made.
+    """
+    if wide(word) <= room:
+        return [word]
+    parts = _clusters(word)
+    sizes = [wide(part) for part in parts]
+    out, start, left = [], 0, sum(sizes)
+    while start < len(parts):
+        aim = left / max(1, math.ceil(left / room)) if room > 0 else 0.0     # the rows still to come share what is left
+        end, used = start + 1, sizes[start]
+        while end < len(parts) and used + sizes[end] <= aim + 1e-9:
+            used += sizes[end]
+            end += 1
+        if end < len(parts):
+            for cut in range(end, max(start, end - 4), -1):
+                if unicodedata.category(parts[cut][0]) not in _NOT_FIRST and unicodedata.category(parts[cut - 1][0]) not in _NOT_LAST:
+                    used -= sum(sizes[cut:end])
+                    end = cut
+                    break
+        out.append("".join(parts[start:end]))
+        start, left = end, max(0.0, left - used)
+    return out
+
+
+def _broken(text: str, room: float) -> list[str]:
+    """Caption text as the runs between the breaks a writer must add: one run when no word is wider than `room`."""
+    runs = [""]
+    for n, word in enumerate(text.split(" ")):
+        cut = pieces(word, room)
+        runs[-1] += (" " if n else "") + cut[0]
+        runs += cut[1:]
+    return runs
+
+
+def _frame(style: str, width_px: int, height_px: int) -> tuple[int, int, int, float]:
+    """A style in a frame: (letter size, side margin, bottom margin) in pixels, and the usable width in letter sizes."""
+    look = _LOOKS[style]
+    size, side = text_size(style, width_px, height_px), round(width_px * look["side"])
+    return size, side, round(height_px * look["up"]), (width_px - 2 * side) / size
+
+
+def fits(text: str, style: str, width_px: int, height_px: int) -> bool:
+    """Whether a caption is expected to fit in the frame once it is broken into rows.
+
+    The rows are counted the way the subtitle filter fills them, a word at a time, with the
+    widths of width(). Those are on the wide side, so a caption that fits by this count does
+    fit. One that does not fit by this count may still fit when it has spaces in it; without
+    spaces its rows are exactly the pieces cut here, and the count is exact.
+    """
+    style = style if style in _LOOKS else "clean"
+    size, _, up, room = _frame(style, width_px, height_px)
+    rows, used = 1, 0.0
+    for word in _ass_text(text).split(" "):
+        for n, piece in enumerate(pieces(word, room)):
+            wide = width(piece)
+            if wide > room:
+                return False                      # one letter alone is wider than the frame
+            if used and (n or used + _letter(" ") + wide > room):
+                rows, used = rows + 1, wide       # a piece of a cut word starts its own row
+            else:
+                used += (_letter(" ") if used else 0.0) + wide
+    # Rows are one letter size apart, and the lowest sits the bottom margin above the frame's edge.
+    return rows * size + up + max(1, round(size * _LOOKS[style]["outline"])) <= height_px
+
+
 def _ass_time(hundredths: int) -> str:
     return f"{hundredths // 360000}:{hundredths // 6000 % 60:02d}:{hundredths // 100 % 60:02d}.{hundredths % 100:02d}"
 
 
-def _karaoke(line: dict, first: int, last: int) -> str:
+def _filled(text: str, length: int, room: float) -> str:
+    """One word with a {\\kf} before it. A word cut into rows has a {\\kf} before each piece and a break between them.
+
+    The pieces share the word's time by their width, which is how the fill moves along a word,
+    so the colour reaches the end of one row as it starts on the next. The shares are counted
+    from running totals and always add up to the word's own length.
+    """
+    runs = _broken(text, room)
+    total, out, done, sung = sum(width(run) for run in runs), [], 0.0, 0
+    for n, run in enumerate(runs):
+        done += width(run)
+        upto = length if n == len(runs) - 1 or not total else round(length * done / total)
+        out.append(f"{{\\kf{upto - sung}}}{run}")
+        sung = upto
+    return "\\N".join(out)
+
+
+def _karaoke(line: dict, first: int, last: int, room: float) -> str:
     """One line's text with a {\\kf} before each word, so the word fills with colour as it is sung.
 
     Times are counted in hundredths of a second from the line's start, which is how .ass counts
     them. Each word's \\kf is its own length. A wait before a word is a \\k of that length on the
     space in front of it, so the fill stops while nobody sings. Counted from the rounded times,
-    the numbers always add up to the line's own length.
+    the numbers always add up to the line's own length. A word wider than `room` is cut by _filled().
     """
     words = line["words"] or spread_words(line["text"], line["start"], line["end"])
     out, at = [], first
@@ -517,7 +761,7 @@ def _karaoke(line: dict, first: int, last: int) -> str:
         if i == len(words) - 1 and not line["words"]:
             until = last                                      # words spread over the line fill it to its end
         gap = "" if begin == at else f"{{\\k{begin - at}}}"
-        out.append(f"{gap}{' ' if i else ''}{{\\kf{until - begin}}}{_ass_text(word['text'])}")
+        out.append(f"{gap}{' ' if i else ''}{_filled(_ass_text(word['text']), until - begin, room)}")
         at = until
     return "".join(out) + ("" if at == last else f"{{\\k{last - at}}}")
 
@@ -530,12 +774,15 @@ def write_ass(track: list[dict], width: int, height: int, style: str = "clean", 
     per word, in hundredths of a second; a line with no word times shares its span among its words.
     The only text from a person is each line's own, written by _ass_text(). `font` is used only
     when it is a plain name.
+
+    The filter breaks a line into rows at its spaces. A word wider than the usable width is cut
+    here, with a \\N between its pieces. The break is added after _ass_text() has taken every
+    backslash out of the text, so a \\N in the file is always the writer's and never a person's.
     """
     look = _LOOKS[style if style in _LOOKS else "clean"]
-    size = text_size(style if style in _LOOKS else "clean", width, height)
+    size, side, up, room = _frame(style if style in _LOOKS else "clean", width, height)
     font = font if isinstance(font, str) and FONT_NAME.fullmatch(font) else "Sans"
     outline, shadow = max(1, round(size * look["outline"])), round(size * look["shadow"])
-    side, up = round(width * look["side"]), round(height * look["up"])
     rows = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {int(width)}", f"PlayResY: {int(height)}",
         "WrapStyle: 0", "ScaledBorderAndShadow: yes", "",
@@ -551,7 +798,7 @@ def write_ass(track: list[dict], width: int, height: int, style: str = "clean", 
     ]
     for line in track:
         first, last = round(line["start"] * 100), round(line["end"] * 100)
-        text = _karaoke(line, first, last) if style == "karaoke" else _ass_text(line["text"])
+        text = _karaoke(line, first, last, room) if style == "karaoke" else "\\N".join(_broken(_ass_text(line["text"]), room))
         rows.append(f"Dialogue: 0,{_ass_time(first)},{_ass_time(last)},Caption,,0,0,0,,{text}")
     return "\n".join(rows) + "\n"
 

@@ -77,8 +77,11 @@ your electricity.
   clap, hat, open hat, bass, melody) by sixteen steps. Press a square to turn that
   sound on at that step. Your pattern plays with the chosen style's tempo and swing.
 - **Cut to the beat**: add a soundtrack to a movie and tick "Cut to the beat". The
-  studio finds the tempo of the track and makes every clip run for a whole number
-  of beats, so the picture changes on the beat. The film's card shows the tempo it
+  studio finds the tempo of the track and ends every clip on a beat of it, counted
+  from the first frame of the film, so the picture changes on the beat. Footage
+  shorter than a beat and a placeholder video take keep their own lengths, and the
+  clip after one runs a little longer or shorter than its own beats, so that the
+  cuts after it are on the beat again. The film's card shows the tempo it
   found. A track with no steady beat keeps the clips' own lengths and says so.
   Beats from the beat maker use the tempo they were made at. For other tracks the
   tempo is detected, which is reliable on a plain steady pulse and can fail on
@@ -207,13 +210,21 @@ It all runs in ffmpeg, so there is nothing to install.
   -14 LUFS for a music video. "Automatic" picks -16 when there is a voiceover
   and -14 when there is not. Because it is one amount, nothing is re-balanced:
   music is as loud after a voiceover as it was before. A limiter holds the
-  peaks, and the finished file is kept under -1 dBTP. The file is measured
-  again after encoding, and those are the numbers on the card.
+  peaks, so that the finished file stays under -1 dBTP. The file is measured
+  again after encoding, with the same EBU R128 meter that measures a take, and
+  those are the numbers on the card. When they are not what was aimed for, the
+  film is written again, up to four times in all. While a peak is over
+  -1 dBTP the limiter is set lower. While the film is more than half a dB
+  under its target it is turned up by what is missing, because a limiter that
+  holds the peaks hard takes some of the loudness with them. The best of those
+  files is kept: under -1 dBTP first, and then the nearest to the target.
   Turning up has three limits. It stops at the target. It stops where the
   loudest moment would be pushed more than 6 dB into the limiter, so a film
-  with sharp drum hits can end a little under its target. And it never passes
-  20 dB, so a clip whose only sound is faint room noise is not turned into
-  hiss. In the last two cases the card says so. A silent film is left as it is.
+  whose sound is mostly sharp drum hits can end under its target. And it never
+  passes 20 dB, so a clip whose only sound is faint room noise is not turned
+  into hiss. A film that ends more than 1 dB under its target says so on its
+  card, and so does a film whose peak is still over -1 dBTP after the fourth
+  writing. A silent film is left as it is.
 
 The page turns ducking, the 1.5 second fade out and automatic levelling on. A
 request to `/api/movie` that leaves these settings out gets the plain mix: no
@@ -223,8 +234,7 @@ is the start of the voice, which now waits for the title card; send
 
 Not covered yet: the ducking was measured with test tones and the placeholder
 voice, not with recorded speech. Nobody has listened to what the limiter does
-to drums when it holds them by several dB; it was measured, not heard. Loudness
-readings on a film of only a few seconds are less reliable than on a longer one. The fades work on the
+to drums when it holds them by several dB; it was measured, not heard. The fades work on the
 soundtrack only, and the clips' own sound can be muted but not turned down.
 
 ## Picture finish
@@ -251,14 +261,15 @@ takes are chosen.
   BT.709 and says so in the file, so a browser, a phone and an editor read the
   same colours. Footage that names its own colour matrix is converted from it.
   Footage that names none is read the way a browser reads it: as BT.709 when it
-  is 720 lines high or more, and as BT.601 below that. A look that should change
-  nothing, such as a colour table that maps every colour to itself, changes
-  nothing.
+  is 720 lines high or more, and as BT.601 below that, or at any size when it is
+  full range. A look that should change nothing, such as a colour table that
+  maps every colour to itself, changes nothing.
 - **Your own colour file.** "Add a .cube colour file" takes a plain 3D table of
   up to 65 points a side, in the usual 0 to 1 range. The studio reads the numbers
   and writes its own copy, so nothing else from the file is kept. A 1D table or
-  a file with other keywords is refused. Up to 50 are kept. A film that is being
-  cut works from its own copy of the table, so removing a look does not break it.
+  a file with other keywords is refused. Up to 50 are kept. A film takes its own
+  copy of the table when it is asked for, so removing a look breaks neither a
+  film that is being cut nor one that is waiting its turn.
 
 A request to `/api/movie` that leaves these settings out gets plain cuts, no
 fades and no look.
@@ -269,9 +280,14 @@ picture, and joined as one track. Joined by copying, the sound slipped about a
 fortieth of a second later at every cut, and a clip whose sound ended before its
 picture left a hole in the soundtrack.
 
-A film of many transitions is blended eight clips at a time. ffmpeg holds the
-frames of every join in one run, and twenty clips with two-second transitions
-took 3.4 GB at 1280x720.
+A film with transitions is blended in one run of ffmpeg where that fits in
+1.5 GB of memory, which is up to 32 clips at 1280x720 and 18 at 1280x1280. A
+longer film is blended in batches of that size and the batches are then
+blended, which encodes its picture twice. Measured at 1280x720 with twenty
+clips, the run took 0.66 GB on ffmpeg 6.1.1 and 0.9 GB on 9.0.2, whether the
+transitions lasted half a second or two. The picture and the sound are blended
+in separate runs: in one run together, the same twenty clips with two-second
+transitions took 3.4 GB.
 
 Not covered yet: the page sets one transition for the whole film. A clip can
 choose its own join only through the API (`transition` and
@@ -295,8 +311,8 @@ It is off until you tick it.
     a tenth of a second, as the two small buttons do. Either every line has a
     time or none has: the page does not cut a film with some lines timed and
     some not, or with a line that starts before the one above it.
-  - *From a file.* "Import .srt or .lrc" reads a file of up to 512 KB into the
-    list, with its times. The word marks of an `.lrc` file (`<00:12.50>`) are
+  - *From a file.* "Import .srt, .vtt or .lrc" reads a file of up to 512 KB into
+    the list, with its times. The word marks of an `.lrc` file (`<00:12.50>`) are
     kept as word times. An `.lrc` line has no end of its own, so it stays until
     the next line, for at most 10 seconds. An `[offset:]` tag is not applied.
   - *From the voiceover.* A voiceover made in this studio knows when each word
@@ -454,7 +470,7 @@ authentication before exposing it to a network.
 | POST   | `/api/jobs/<id>/master` | `{preset: "vocal", "music" or "music-quiet"}` → a mastered copy with its measured loudness |
 | POST   | `/api/jobs/<id>/last-frame` | A picture of the final frame of a finished video take |
 | POST   | `/api/movie`       | `{clips: [take ids], voice, music, music_volume, still_seconds, title}` → one MP4. Sound finish, all optional: `duck` (0 to 1, 0 is off), `fade_in` and `fade_out` (0 to 5 seconds), `voice_start` (0 to 600 seconds; left out, the voice starts when the title card ends), `mute_clips` (true or false), `loudness` ("off", "auto", "speech" or "music"). A levelled film carries `lufs`, `true_peak` and `target_lufs`. Picture finish, all optional: `transition` ("cut" or a name from `/api/config`), `transition_seconds` (0.2 to 2), `film_fade_in` and `film_fade_out` (0 to 5 seconds), `look` (a look id). Captions, optional: `captions` is `{style, lines}` or `{style, from_voice: true}`. `style` is "clean", "karaoke" or "lower-third". `lines` is up to 500 of `{text, start, end}` in seconds, in order and not overlapping, each with optional `words: [{text, start, end}]` inside the line; or lines of text alone, which are spread evenly. `timed_to: "voice"` counts the times from the start of the voiceover instead of the film. `from_voice` needs a voiceover that has word times. The film carries `captions: {style, lines}` as it shows them |
-| POST   | `/api/captions/read` | Multipart, one `.srt` or `.lrc` file in `captions` (up to 512 KB) → `{lines}` with their times. Nothing is kept |
+| POST   | `/api/captions/read` | Multipart, one `.srt`, `.vtt` or `.lrc` file in `captions` (up to 512 KB) → `{lines}` with their times. Nothing is kept |
 | GET    | `/api/jobs/<id>/captions.<srt, lrc or vtt>` | A finished film's captions as a file to download, named `<id>.<kind>` |
 | GET    | `/api/looks`       | The looks a film can take: the built-in ones, then the colour files added here |
 | POST   | `/api/looks`       | Multipart, one `.cube` file in `cube` (up to 16 MB): adds it as a look |

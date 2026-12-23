@@ -5,6 +5,7 @@ hardware with open-weights models, so the only limit is your GPU.
 """
 from __future__ import annotations
 
+import io
 import json
 import math
 import os
@@ -18,6 +19,8 @@ import time
 import uuid
 
 from flask import Flask, Request, Response, jsonify, request, send_from_directory
+from flask.json.provider import DefaultJSONProvider
+from werkzeug.exceptions import RequestEntityTooLarge
 
 import arena
 import audio
@@ -46,14 +49,193 @@ TRASH_SECONDS = 30       # how long a deleted take can be restored with Undo
 TAKE_FILE = re.compile(r"[0-9a-f]{32}\.(?:png|webp|mp4|wav)")     # every take's file: a name the studio chose, and its kind
 MAX_FADE_SECONDS = 5.0
 MAX_VOICE_START = 600.0  # seconds into the film; a clip can be no longer than this either
+MAX_CLIP_SECONDS = 600.0 # the longest one clip may run in a film
+MAX_CLIP_START = MAX_CLIPS * MAX_CLIP_SECONDS   # the longest film there can be, so the latest a clip taken from one could start
+MAX_SEED = 2**32 - 1
 MAX_CUBE_BYTES = 16 * MB # one colour table; the largest in common use, 65 points a side, is about 8 MB of text
 MAX_LOOKS = 50           # colour tables kept at once (protects the disk; not a usage cap)
 NOT_CUBE = ("That file is not a colour table this studio can read. It takes a 3D .cube file "
             f"of up to {movie.MAX_CUBE_SIDE} points a side, with the usual 0 to 1 range.")
 
 
+# A number as a person types one: digits, a point, an exponent. Python's own float() also takes "inf",
+# "nan", "1_0" and the digits of every other script, and none of those is what a box in the page sends.
+PLAIN_NUMBER = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?", re.ASCII)
+UNREADABLE = "The studio could not read that request. It takes JSON: one object, with the settings in it."
+SEED_RULE = f"A seed is a whole number from 0 to {MAX_SEED}."
+STILL_RULE = "A picture stays up for 1 to 15 seconds."
+# The trim of one clip in a movie: its name in the request, its limits, and what is said when it is outside them.
+CLIP_NUMBERS = (
+    ("hold", 1.0, 15.0, STILL_RULE),
+    ("start", 0.0, MAX_CLIP_START, f"A clip can start from 0 to {MAX_CLIP_START:g} seconds into its take."),
+    ("length", 0.5, MAX_CLIP_SECONDS, f"A clip runs for 0.5 to {MAX_CLIP_SECONDS:g} seconds."),
+)
+
+
 class BadChoice(ValueError):
-    """A setting in a movie request that cannot be used. Its message is the one the person is shown."""
+    """A setting in a request that cannot be used. Its message is the one the person is shown, with a 400."""
+
+
+def finite(value):
+    """`value` with every number that is not finite (infinity, not-a-number) replaced by None, however deep it sits."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {key: finite(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [finite(item) for item in value]
+    return value
+
+
+class StrictJSON(DefaultJSONProvider):
+    """Flask's JSON writer, made unable to send Infinity or NaN in a reply.
+
+    Python writes a number that is not finite into JSON as Infinity or NaN. Neither is JSON, and a
+    browser refuses the whole of a reply that holds one: one such number in one take left the page
+    with an empty reel. Every number a request carries is checked where it is read. This is the
+    backstop for a number that came from anywhere else, and it sends null in its place.
+    Only replies are written this way. dumps() is left alone, because Flask's test client writes
+    its requests with it, and a test has to be able to send NaN to see it refused.
+    """
+
+    def response(self, *args, **kwargs):
+        obj = self._prepare_response_obj(args, kwargs)       # what jsonify() was given, as one value
+        # Laid out as Flask lays a reply out: close-packed, or indented while the app is being debugged.
+        loose = (self.compact is None and self._app.debug) or self.compact is False
+        how = {"indent": 2} if loose else {"separators": (",", ":")}
+        try:
+            text = self.dumps(obj, allow_nan=False, **how)
+        except ValueError:                       # "Out of range float values are not JSON compliant"
+            text = self.dumps(finite(obj), allow_nan=False, **how)
+        return self._app.response_class(f"{text}\n", mimetype=self.mimetype)
+
+
+def write_record(path: str, record) -> None:
+    """Write one of the studio's records (library.json, battles.json, looks.json): strict JSON, and whole or not at all."""
+    try:
+        text = json.dumps(record, allow_nan=False)
+    except ValueError:                           # a number that is not finite; see StrictJSON
+        text = json.dumps(finite(record), allow_nan=False)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def read_record(path: str) -> tuple[object, bool]:
+    """What one of the studio's records holds, and whether it had to be repaired.
+
+    An earlier version of the studio could store a clip that started at infinity, and Python
+    wrote that into the record as Infinity. A number like that is read as None here, which the
+    page and the next film both take for "not set". The caller writes a repaired record back.
+    Raises OSError or ValueError for a file that cannot be read, as json.load() does.
+    """
+    repaired = False
+
+    def number(text):
+        nonlocal repaired
+        value = float(text)                      # "1e999" is JSON, and reads as infinity
+        if math.isfinite(value):
+            return value
+        repaired = True
+        return None
+
+    def not_a_number(_word):                     # NaN, Infinity or -Infinity, written as words
+        nonlocal repaired
+        repaired = True
+        return None
+
+    with open(path) as f:
+        found = json.load(f, parse_float=number, parse_constant=not_a_number)
+    if repaired and isinstance(found, list):
+        # The reel, the battles and the looks are listed by when each was made, and votes are counted in
+        # the order they were cast, so those times have to stay numbers. One that was lost becomes the oldest.
+        for entry in found:
+            for key in ("created", "voted_at"):
+                if isinstance(entry, dict) and key in entry and entry[key] is None:
+                    entry[key] = 0.0
+    return found, repaired
+
+
+def sent_settings() -> dict:
+    """The settings a request carries: its JSON object. Raises BadChoice when the body cannot be read as one.
+
+    Flask's own reader answers only for text that is not JSON. Brackets nested twenty thousand
+    deep stop Python's reader in another way, and a body that is JSON but no object (a list, a
+    number, a word) has no settings to look up. Each of those used to end as a 500. A request
+    that carries no JSON at all has no settings, and each route says what it is missing.
+    """
+    if not request.is_json:
+        return {}
+    try:
+        body = request.get_json()
+    except RequestEntityTooLarge:                # keeps its own answer, a 413 that says the limit
+        raise
+    except Exception:                            # however the reader failed, the body could not be read
+        raise BadChoice(UNREADABLE) from None
+    if body is None:
+        return {}
+    if not isinstance(body, dict):
+        raise BadChoice(UNREADABLE)
+    return body
+
+
+def number_in(body: dict, key: str, low: float, high: float, problem: str, usual=None, whole: bool = False):
+    """The number a request carries under `key`: one from low to high, and a whole one where `whole` says so.
+
+    Every number a request carries is read here or by read_number(), which this uses. The one
+    exception is the times of caption lines: captions.check() has a reader of its own, which
+    also takes only finite numbers inside their limits.
+    Left out, or sent as a blank box, the number is `usual`. Anything else that is not such a
+    number raises BadChoice with `problem`, which names the limits in plain words. Nothing is
+    pulled inside the limits or rounded: a take made with another number than the one asked for
+    is a surprise, and a number that is not finite must never be kept, because it cannot be
+    written as JSON.
+    """
+    value = body.get(key)
+    if value is None or value == "":
+        return usual
+    number = read_number(value, low, high)
+    if number is None or (whole and number != int(number)):
+        raise BadChoice(problem)
+    return int(number) if whole else number
+
+
+def plain_picture(img, side: int):
+    """A picture that was sent, as the studio keeps it: red, green and blue in sRGB, nothing see-through, no larger than `side`.
+
+    A picture can carry a colour profile that says what its numbers mean; a phone's photos say
+    Display P3. A browser honours the profile and ffmpeg does not, so a take that kept one was
+    one colour in the reel and another in the film. The numbers are converted here, once, to
+    what they mean in sRGB, and the profile is then left out. A profile that cannot be used
+    (damaged, or for another kind of picture than this one) is left out with the numbers as they
+    came, which is what a browser does with it too.
+    A see-through colour is dropped the same way and for the same reason: the film shows every pixel.
+    """
+    from PIL import ImageCms, features
+
+    profile = img.info.get("icc_profile")
+    if img.mode == "P":                          # a palette; one of its colours may be marked see-through
+        img = img.convert("RGBA" if "transparency" in img.info else "RGB")
+    if img.mode in ("RGBA", "RGBa"):
+        img = img.convert("RGB")
+    elif img.mode in ("LA", "La"):
+        img = img.convert("L")
+    elif img.mode not in ("RGB", "L", "CMYK"):
+        img = img.convert("RGB")
+    img.thumbnail((side, side))
+    # A profile is for one kind of picture: three colours, grey, or four inks.
+    fits = {"RGB": "RGB", "GRAY": "L", "CMYK": "CMYK"}
+    if profile and features.check("littlecms2"):
+        try:
+            source = ImageCms.ImageCmsProfile(io.BytesIO(profile))
+            if fits.get(source.profile.xcolor_space.strip()) == img.mode:
+                img = ImageCms.profileToProfile(img, source, ImageCms.createProfile("sRGB"), outputMode="RGB")
+        except (ImageCms.PyCMSError, OSError, ValueError, TypeError, AttributeError):
+            pass                                 # not a profile littleCMS can use: the numbers stay as they came
+    img = img.convert("RGB")
+    img.info.clear()                             # the profile and any see-through colour were noted here, apart from the pixels
+    return img
 
 
 def read_context(body: dict, kind: str) -> tuple[str, str | None]:
@@ -74,7 +256,10 @@ def read_settings(body: dict) -> tuple[str, str, list[str]]:
     """The scene text, look key and direction chips as chosen, before they are joined into the prompt."""
     scene = str(body.get("scene") or "").strip()[:MAX_PROMPT]
     look = str(body.get("look") or "")[:200]
-    directions = [str(d)[:80] for d in (body.get("directions") or []) if d][:20]
+    chosen = body.get("directions") or []
+    if not isinstance(chosen, list):
+        raise BadChoice("Directions take a list: the chips that were chosen.")
+    directions = [str(d)[:80] for d in chosen if d][:20]
     return scene, look, directions
 
 
@@ -99,19 +284,17 @@ def read_clip(item) -> tuple[str | None, dict]:
 
     hold is how long a still stays up; start and length trim a video. transition and
     transition_seconds are for the join into whatever follows this clip, and a clip without them
-    takes the film's. Raises ValueError on bad numbers and BadChoice on a bad transition.
+    takes the film's. Raises BadChoice on a number outside its limits and on a bad transition.
     """
     if isinstance(item, str):
         return item, {}
     if not isinstance(item, dict) or not isinstance(item.get("id"), str):
         return None, {}
     timing = {}
-    if item.get("hold") not in (None, ""):
-        timing["hold"] = max(1.0, min(15.0, float(item["hold"])))
-    if item.get("start") not in (None, ""):
-        timing["start"] = max(0.0, float(item["start"]))
-    if item.get("length") not in (None, ""):
-        timing["length"] = max(0.5, min(600.0, float(item["length"])))
+    for key, low, high, problem in CLIP_NUMBERS:
+        number = number_in(item, key, low, high, problem)
+        if number is not None:
+            timing[key] = number
     if item.get("transition") not in (None, ""):
         timing["transition"] = read_transition(item["transition"])
     if item.get("transition_seconds") not in (None, ""):
@@ -120,8 +303,13 @@ def read_clip(item) -> tuple[str | None, dict]:
 
 
 def read_number(value, low: float, high: float) -> float | None:
-    """A number from low to high, or None when `value` is not one. True and False are not numbers here."""
+    """A finite number from low to high, or None when `value` is not one.
+
+    True and False are not numbers here. Text is one when it is written the plain way, as PLAIN_NUMBER says.
+    """
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    if isinstance(value, str) and not PLAIN_NUMBER.fullmatch(value.strip()):
         return None
     try:
         number = float(value)
@@ -268,6 +456,7 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
 
     app = Flask(__name__, static_folder=os.path.join(here, "static"), static_url_path="/static")
     app.request_class = StudioRequest
+    app.json = StrictJSON(app)
     app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
     app.config["YARDI_OUT"] = out_dir
     engine = engine or pick_engine()
@@ -277,6 +466,10 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
     trash_dir = os.path.join(out_dir, ".trash")
     trashed: dict[str, dict] = {}     # job id -> {job, battle, path, at}: deleted takes waiting for Undo
     shutil.rmtree(trash_dir, ignore_errors=True)   # Undo does not survive a restart, so nothing is left behind
+    # A film waiting to be cut keeps its own copy of its colour table here. The queue does not
+    # survive a restart either, so a copy found now belongs to a film that will never be cut.
+    shutil.rmtree(os.path.join(out_dir, movie.FILM_LOOKS), ignore_errors=True)
+    repaired = set()                  # the records that held a number that is not one, and are written again below
 
     def purge_trash():
         now = time.time()
@@ -291,9 +484,11 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
 
     if os.path.exists(library_path):
         try:
-            with open(library_path) as f:
-                for job in json.load(f):
-                    jobs[job["id"]] = job
+            kept, mended = read_record(library_path)
+            for job in kept:
+                jobs[job["id"]] = job
+            if mended:
+                repaired.add("library")
         except (OSError, ValueError):
             app.logger.warning("Could not read %s; starting with an empty library", library_path)
 
@@ -301,19 +496,18 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
     battles: dict[str, dict] = {}
     if os.path.exists(battles_path):
         try:
-            with open(battles_path) as f:
-                for battle in json.load(f):
-                    # An unvoted battle is only useful while both of its takes still exist.
-                    if battle.get("winner") or (battle["a"] in jobs and battle["b"] in jobs):
-                        battles[battle["id"]] = battle
+            kept, mended = read_record(battles_path)
+            for battle in kept:
+                # An unvoted battle is only useful while both of its takes still exist.
+                if battle.get("winner") or (battle["a"] in jobs and battle["b"] in jobs):
+                    battles[battle["id"]] = battle
+            if mended:
+                repaired.add("battles")
         except (OSError, ValueError, KeyError):
             app.logger.warning("Could not read %s; starting with no battles", battles_path)
 
     def save_battles():
-        tmp = battles_path + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(list(battles.values()), f)
-        os.replace(tmp, battles_path)
+        write_record(battles_path, list(battles.values()))
 
     # Colour tables people added. The files sit in a dot folder, which /media never serves, under
     # names chosen here. looks.json keeps what each one is called.
@@ -322,18 +516,17 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
     looks: dict[str, dict] = {}
     if os.path.exists(looks_path):
         try:
-            with open(looks_path) as f:
-                for look in json.load(f):
-                    if movie.LOOK_ID.fullmatch(look["id"]) and os.path.exists(os.path.join(looks_dir, look["id"] + ".cube")):
-                        looks[look["id"]] = look
+            kept, mended = read_record(looks_path)
+            for look in kept:
+                if movie.LOOK_ID.fullmatch(look["id"]) and os.path.exists(os.path.join(looks_dir, look["id"] + ".cube")):
+                    looks[look["id"]] = look
+            if mended:
+                repaired.add("looks")
         except (OSError, ValueError, KeyError, TypeError):
             app.logger.warning("Could not read %s; starting with the built-in looks only", looks_path)
 
     def save_looks():
-        tmp = looks_path + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(list(looks.values()), f)
-        os.replace(tmp, looks_path)
+        write_record(looks_path, list(looks.values()))
 
     def look_list() -> list[dict]:
         """Every look a film can have: the built-in ones, then the colour tables people added, oldest first."""
@@ -356,11 +549,24 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
         return view
 
     def save_library():
-        done = [j for j in jobs.values() if j["status"] == "done"]
-        tmp = library_path + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(done, f)
-        os.replace(tmp, library_path)
+        write_record(library_path, [j for j in jobs.values() if j["status"] == "done"])
+
+    # A record that held Infinity or NaN is written again now, so the file on disk is JSON once more.
+    for name, save in (("library", save_library), ("battles", save_battles), ("looks", save_looks)):
+        if name in repaired:
+            app.logger.warning("%s.json held a number that is not a number; it was read as not set and the file was repaired", name)
+            save()
+
+    def drop_film_look(job_id: str) -> None:
+        """Remove a film's own copy of its colour table, if it has one: the film is finished, has failed or left the queue."""
+        try:
+            os.remove(movie.film_look(out_dir, job_id))
+        except OSError:
+            pass
+
+    @app.errorhandler(BadChoice)
+    def bad_choice(problem):
+        return jsonify(error=str(problem)), 400
 
     def worker():
         while True:
@@ -376,12 +582,21 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             started = time.time()
             try:
                 if job["kind"] == "movie":
-                    result = movie.cut(movie.ffmpeg_path(), out_dir, job["id"], job, progress)
+                    try:
+                        result = movie.cut(movie.ffmpeg_path(), out_dir, job["id"], job, progress)
+                    finally:
+                        drop_film_look(job["id"])      # before the film is called done or failed, so nothing is left once it is
                 else:
                     result = engine.generate(MODELS[job["model"]], dict(job, prompt=model_prompt(job)),
                                              out_dir, job["id"], progress)
+                if result.get("media") == "video" and not result.get("frames"):
+                    # A video take keeps the exact length of its picture, for a film that starts part of the way into it.
+                    exe = movie.ffmpeg_path()
+                    frames = movie.picture_frames(exe, os.path.join(out_dir, result["file"])) if exe else 0
+                    result = dict(result, **({"frames": frames} if frames else {}))
                 with lock:
-                    job.update(result, status="done", progress=1.0, elapsed=round(time.time() - started, 1))
+                    # What a model or a cut measured is kept with the take. A measurement that is not a number is kept as not set.
+                    job.update(finite(result), status="done", progress=1.0, elapsed=round(time.time() - started, 1))
                     save_library()
             except Exception as exc:  # surface the failure to the UI instead of killing the worker
                 app.logger.exception("Generation failed for job %s", job_id)
@@ -439,8 +654,8 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
 
     @app.post("/api/generate")
     def generate():
-        body = request.get_json(silent=True) or {}
-        spec = MODELS.get(body.get("model"))
+        body = sent_settings()
+        spec = MODELS.get(body.get("model")) if isinstance(body.get("model"), str) else None
         if spec is None:
             return jsonify(error="Unknown model."), 400
         prompt = str(body.get("prompt") or "").strip()
@@ -457,26 +672,30 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
         aspect, width, height = "", None, None
         if spec.kind in ASPECTS:
             aspect = body.get("aspect") or "16:9"
-            if aspect not in ASPECTS[spec.kind]:
-                return jsonify(error=f"Aspect {aspect} is not available for {spec.kind}."), 400
+            if not isinstance(aspect, str) or aspect not in ASPECTS[spec.kind]:
+                return jsonify(error=f"Choose an aspect for {spec.kind}: " + ", ".join(ASPECTS[spec.kind]) + "."), 400
             width, height = spec.sizes.get(aspect) or ASPECTS[spec.kind][aspect]
         voice = body.get("voice") or (spec.voices[0][0] if spec.voices else None)
-        if spec.kind == "voice" and voice not in dict(spec.voices):
+        if spec.kind == "voice" and not (isinstance(voice, str) and voice in dict(spec.voices)):
             return jsonify(error="Unknown voice."), 400
-        try:
-            count = int(body.get("count") or 1) if spec.kind == "image" else 1
-            seconds = float(body.get("seconds") or (30 if spec.kind == "music" else 5))
-            speed = float(body.get("speed") or 1)
-            seed = body.get("seed")
-            seed = int(seed) if seed not in (None, "") else None
-        except (TypeError, ValueError, OverflowError):
-            return jsonify(error="count, seconds, speed and seed must be numbers."), 400
-        count = max(1, min(MAX_BATCH, count))
+        # Each number is read only for the kind of take that uses it, and is refused outside its limits.
+        # The page sends the length box with a picture as well, and what it holds then means nothing.
+        count, seconds, speed = 1, None, 1.0
+        if spec.kind == "image":
+            count = number_in(body, "count", 1, MAX_BATCH, f"Pictures are made 1 to {MAX_BATCH} at a time.", 1, whole=True)
+        if spec.kind in ("video", "music"):
+            shortest, usual = (5, 30) if spec.kind == "music" else (1, 5)
+            seconds = number_in(body, "seconds", shortest, spec.max_seconds,
+                                f"This model makes takes of {shortest} to {spec.max_seconds:g} seconds.",
+                                float(min(usual, spec.max_seconds)))
+        if spec.kind == "voice":
+            speed = number_in(body, "speed", 0.5, 2.0, "A voice speaks at 0.5 to 2 times its usual speed.", 1.0)
+        seed = number_in(body, "seed", 0, MAX_SEED, SEED_RULE, whole=True)
         start_id = body.get("start_take")
         if start_id and not spec.i2v_pipeline:
             return jsonify(error=f"{spec.name} cannot start from an image."), 400
-        if seed is not None and not 0 <= seed < 2**32:
-            return jsonify(error="Seed must be between 0 and 4294967295."), 400
+        if start_id and not isinstance(start_id, str):
+            return jsonify(error="That start frame is no longer in the reel."), 400
 
         created = []
         with lock:
@@ -504,13 +723,12 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
                     "progress": 0.0,
                     "created": time.time(),
                 }
-                if spec.kind == "video":
-                    job["seconds"] = max(1.0, min(float(spec.max_seconds), seconds))
+                if spec.kind in ("video", "music"):
+                    job["seconds"] = float(seconds)
                 if spec.kind == "music":
-                    job["seconds"] = max(5.0, min(float(spec.max_seconds), seconds))
                     job["lyrics"] = str(body.get("lyrics") or "").strip()[:MAX_SCRIPT]
                 if spec.kind == "voice":
-                    job["voice"], job["speed"] = voice, max(0.5, min(2.0, speed))
+                    job["voice"], job["speed"] = voice, float(speed)
                 if start:
                     job["start_take"], job["start_file"] = start["id"], start["file"]
                 jobs[job["id"]] = job
@@ -522,9 +740,9 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
     @app.post("/api/battle")
     def start_battle():
         """Same prompt and seed on two different models, picked at random, names hidden."""
-        body = request.get_json(silent=True) or {}
+        body = sent_settings()
         kind = body.get("kind")
-        if kind not in ASPECTS:
+        if not isinstance(kind, str) or kind not in ASPECTS:
             return jsonify(error="Battles are for image or video models."), 400
         prompt = str(body.get("prompt") or "").strip()
         if not prompt:
@@ -536,20 +754,23 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             return jsonify(error=problem), 400
         scene, look, directions = read_settings(body)
         aspect = body.get("aspect") or "16:9"
-        if aspect not in ASPECTS[kind]:
-            return jsonify(error=f"Aspect {aspect} is not available for {kind}."), 400
-        try:
-            seconds = float(body.get("seconds") or 5)
-            seed = body.get("seed")
-            seed = int(seed) if seed not in (None, "") else random.randrange(2**32)
-        except (TypeError, ValueError, OverflowError):
-            return jsonify(error="seconds and seed must be numbers."), 400
-        if not 0 <= seed < 2**32:
-            return jsonify(error="Seed must be between 0 and 4294967295."), 400
+        if not isinstance(aspect, str) or aspect not in ASPECTS[kind]:
+            return jsonify(error=f"Choose an aspect for {kind}: " + ", ".join(ASPECTS[kind]) + "."), 400
+        seed = number_in(body, "seed", 0, MAX_SEED, SEED_RULE, whole=True)
+        if seed is None:
+            seed = random.randrange(2**32)
         start_id = body.get("start_take")
+        if start_id and not isinstance(start_id, str):
+            return jsonify(error="That start frame is no longer in the reel."), 400
         pool = [m for m in MODELS.values() if m.kind == kind and (not start_id or m.i2v_pipeline)]
         if len(pool) < 2:
             return jsonify(error="A battle needs two models that can do this."), 400
+        seconds = 5.0
+        if kind == "video":
+            # The limit is the longest that any model that might be drawn can run. The two that are drawn
+            # then run the same length, the shorter of their own limits, which is why this one is not the strict one.
+            longest = max(float(m.max_seconds) for m in pool)
+            seconds = number_in(body, "seconds", 1, longest, f"A video battle makes takes of 1 to {longest:g} seconds.", 5.0)
         pair = random.sample(pool, 2)
 
         with lock:
@@ -572,7 +793,7 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
                 }
                 if kind == "video":
                     # Both sides get the same length: the shorter of the two models' limits.
-                    job["seconds"] = max(1.0, min(seconds, *(float(m.max_seconds) for m in pair)))
+                    job["seconds"] = min(float(seconds), *(float(m.max_seconds) for m in pair))
                 if start:
                     job["start_take"], job["start_file"] = start["id"], start["file"]
                 jobs[job["id"]] = job
@@ -597,8 +818,8 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
 
     @app.post("/api/battles/<battle_id>/vote")
     def vote(battle_id):
-        winner = (request.get_json(silent=True) or {}).get("winner")
-        if winner not in arena.SCORES:
+        winner = sent_settings().get("winner")
+        if not isinstance(winner, str) or winner not in arena.SCORES:
             return jsonify(error="Vote a, b or tie."), 400
         with lock:
             battle = battles.get(battle_id)
@@ -632,20 +853,16 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
         """Join takes, in order, into one MP4 with an optional voiceover and soundtrack."""
         if not movie.ffmpeg_path():
             return jsonify(error="ffmpeg is not installed, so movies cannot be cut on this machine."), 400
-        body = request.get_json(silent=True) or {}
+        body = sent_settings()
         clip_ids = body.get("clips")
         if not isinstance(clip_ids, list) or not clip_ids:
             return jsonify(error="Add at least one picture or video take to the movie."), 400
         if len(clip_ids) > MAX_CLIPS:
             return jsonify(error=f"A movie can hold up to {MAX_CLIPS} takes."), 400
-        try:
-            volume = max(0.0, min(1.0, float(body.get("music_volume", 0.35))))
-            still = max(1.0, min(15.0, float(body.get("still_seconds", 3))))
-            specs = [read_clip(item) for item in clip_ids]
-        except BadChoice as problem:
-            return jsonify(error=str(problem)), 400
-        except (TypeError, ValueError, OverflowError):
-            return jsonify(error="Volume, hold, start and length must be numbers."), 400
+        # A number outside its limits raises BadChoice, which is answered with a 400 and its reason.
+        volume = number_in(body, "music_volume", 0.0, 1.0, "The soundtrack's volume is a number from 0 to 1.", 0.35)
+        still = number_in(body, "still_seconds", 1.0, 15.0, STILL_RULE, 3.0)
+        specs = [read_clip(item) for item in clip_ids]
         clip_ids = [spec[0] for spec in specs]
         finish, problem = read_finish(body)
         if problem:
@@ -658,7 +875,20 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
         if problem:
             return jsonify(error=problem), 400
 
+        # A video take made before the studio counted frames has no count. Its frames are counted here, the
+        # first time a film starts it part of the way in, and kept with it. Counting is not done under the lock.
+        started = {spec[0] for spec in specs if isinstance(spec[0], str) and spec[1].get("start")}
         with lock:
+            uncounted = {i: jobs[i]["file"] for i in started if i in jobs and jobs[i]["status"] == "done"
+                         and jobs[i].get("media") == "video" and not jobs[i].get("frames")}
+        counted = {i: movie.picture_frames(movie.ffmpeg_path(), os.path.join(out_dir, name)) for i, name in uncounted.items()}
+        with lock:
+            for i, frames in counted.items():
+                if frames and i in jobs and jobs[i].get("file") == uncounted[i]:
+                    jobs[i]["frames"] = frames
+            if any(counted.values()):
+                save_library()
+
             def done(job_id, medias):
                 take = jobs.get(job_id) if isinstance(job_id, str) else None
                 return take if take and take["status"] == "done" and take.get("media") in medias else None
@@ -667,10 +897,14 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             if not all(clips):
                 return jsonify(error="A take in this movie is no longer in the reel."), 400
             for take, (_, timing) in zip(clips, specs):
-                # A start at or past the end of a clip leaves it no picture. Where the clip's length is known, say so now.
-                if take.get("media") == "video" and take.get("seconds") and timing.get("start", 0.0) >= take["seconds"]:
-                    return jsonify(error=f"A clip in this movie is {take['seconds']:g} seconds long, so it cannot start at "
-                                         f"{timing['start']:g}. Start it earlier."), 400
+                # A start at or past the end of a clip's picture leaves it none. Say so now. The picture is
+                # counted in frames: the length on the card is rounded to a tenth of a second, which
+                # refused a start that still had a frame after it and let through one that had none.
+                frames, start = take.get("frames") or counted.get(take["id"]), timing.get("start", 0.0)
+                length = math.floor(frames * 100 / movie.FPS) / 100 if frames else take.get("seconds")
+                if take.get("media") == "video" and length and (start * movie.FPS >= frames if frames else start >= length):
+                    return jsonify(error=f"A clip in this movie is {length:g} seconds long, so it cannot start at "
+                                         f"{start:g}. Start it earlier."), 400
             tracks = {}
             for key in ("voice", "music"):
                 if body.get(key):
@@ -722,6 +956,18 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
                 "placeholder": any(t.get("placeholder") for t in used),
                 "status": "queued", "progress": 0.0, "created": time.time(),
             }
+            if picture["look"] not in movie.LOOKS:
+                # A colour table someone added. The film takes its own copy now, while the look is known
+                # to be there: it may wait a long time behind other films, and the look may be removed meanwhile.
+                if picture["look"] not in looks:         # removed since it was checked, a moment ago
+                    return jsonify(error="Choose a look: " + ", ".join(movie.LOOKS) + ", or a colour file you added."), 400
+                try:
+                    os.makedirs(os.path.join(out_dir, movie.FILM_LOOKS), exist_ok=True)
+                    shutil.copyfile(os.path.join(looks_dir, picture["look"] + ".cube"), movie.film_look(out_dir, job["id"]))
+                except OSError:
+                    drop_film_look(job["id"])
+                    return jsonify(error="The studio could not set that look's colour table aside for the film. "
+                                         "The disk may be full, or the look's file may be missing."), 500
             jobs[job["id"]] = job
         pending.put(job["id"])
         return jsonify(dict(job)), 202
@@ -776,6 +1022,8 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
         if picture:
             job.update(kind="video", media="video", prompt=label or "Uploaded footage",
                        aspect=f"{kept['width']}×{kept['height']}", width=kept["width"], height=kept["height"])
+            frames = movie.picture_frames(exe, os.path.join(out_dir, name))     # how much picture a film can start part of the way into
+            job.update({"frames": frames} if frames else {})
         else:
             # Sound joins as music unless the person says it is speech, so the right movie track takes it.
             job.update(kind="voice" if speech else "music", media="audio", aspect="",
@@ -801,10 +1049,9 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             return upload_media(sent, field)
         try:
             with Image.open(sent.stream) as img:
-                img = img.convert("RGB")
-                img.thumbnail((MAX_UPLOAD_SIDE, MAX_UPLOAD_SIDE))
+                img = plain_picture(img, MAX_UPLOAD_SIDE)          # sRGB, with no profile and nothing see-through
                 job_id = uuid.uuid4().hex
-                img.save(os.path.join(out_dir, job_id + ".png"))   # re-encoded: never store the raw upload
+                movie.plain_png(img, os.path.join(out_dir, job_id + ".png"))   # re-encoded: never store the raw upload
                 width, height = img.size
         except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
             return jsonify(error="That file is not an image this studio can read."), 400
@@ -895,10 +1142,10 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
 
     @app.post("/api/captions/read")
     def read_captions_file():
-        """Read an .srt or .lrc file into caption lines for the page to show and time. Nothing is kept here."""
+        """Read an .srt, .vtt or .lrc file into caption lines for the page to show and time. Nothing is kept here."""
         files = request.files.getlist("captions")
         if len(files) != 1:
-            return jsonify(error="Choose one .srt or .lrc file."), 400
+            return jsonify(error="Choose one .srt, .vtt or .lrc file."), 400
         if sent_bytes(files[0]) > captions.MAX_BYTES:
             return jsonify(error=f"A captions file can be up to {captions.MAX_BYTES // 1024} KB."), 413
         track, problem = captions.read(files[0].stream.read())
@@ -954,6 +1201,7 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             if job["status"] == "running":
                 return jsonify(error="This take is rendering. Delete it once it finishes."), 409
             del jobs[job_id]
+            drop_film_look(job_id)                   # a film taken out of the queue will never use its copy
             save_library()
             battle = battles.get(job.get("battle"))
             removed_battle = None
@@ -1018,7 +1266,7 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
             try:
                 with Image.open(source_path) as anim:
                     anim.seek(anim.n_frames - 1)
-                    anim.convert("RGB").save(target)
+                    movie.plain_png(anim, target)        # the frame's own numbers, with no profile to change them in a browser
             except (OSError, ValueError) as exc:
                 app.logger.warning("Last frame failed: %s", exc)
                 return jsonify(error="Could not read the last frame of that take."), 500
@@ -1047,18 +1295,16 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
     @app.post("/api/beat")
     def make_beat():
         """A drum and bass beat from the built-in sequencer, as a music take."""
-        body = request.get_json(silent=True) or {}
+        body = sent_settings()
         style = body.get("style")
-        if style not in audio.BEAT_STYLES:
+        if not isinstance(style, str) or style not in audio.BEAT_STYLES:
             return jsonify(error="Choose a beat style: " + ", ".join(audio.BEAT_STYLES) + "."), 400
         name, default_bpm = audio.BEAT_STYLES[style][0], audio.BEAT_STYLES[style][1]
-        try:
-            bpm = max(60.0, min(180.0, float(body.get("bpm") or default_bpm)))
-            bars = max(1, min(16, int(body.get("bars") or 4)))
-            seed = body.get("seed")
-            seed = int(seed) if seed not in (None, "") else random.randrange(2**32)
-        except (TypeError, ValueError, OverflowError):
-            return jsonify(error="Tempo, bars and seed must be numbers."), 400
+        bpm = number_in(body, "bpm", 60.0, 180.0, "A beat's tempo is 60 to 180 beats a minute.", float(default_bpm))
+        bars = number_in(body, "bars", 1, 16, "A beat is 1 to 16 bars long, in whole bars.", 4, whole=True)
+        seed = number_in(body, "seed", 0, MAX_SEED, SEED_RULE, whole=True)
+        if seed is None:
+            seed = random.randrange(2**32)
         rows = None
         if body.get("pattern") is not None:          # a pattern drawn on the grid, played with this style's feel
             rows = audio.read_pattern(body["pattern"])
@@ -1082,8 +1328,8 @@ def create_app(out_dir: str | None = None, engine=None) -> Flask:
     @app.post("/api/jobs/<job_id>/master")
     def master_take(job_id):
         """A mastered copy of a sound take: a vocal chain or a streaming master, at a standard loudness."""
-        preset = (request.get_json(silent=True) or {}).get("preset")
-        if preset not in movie.MASTERS:
+        preset = sent_settings().get("preset")
+        if not isinstance(preset, str) or preset not in movie.MASTERS:
             return jsonify(error="Choose a mastering preset: " + ", ".join(movie.MASTERS) + "."), 400
         exe = movie.ffmpeg_path()
         if not exe:

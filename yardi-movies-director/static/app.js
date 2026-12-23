@@ -348,6 +348,18 @@ function captionStatus(text) {
   $("capStatus").hidden = !text;
 }
 
+// What the status line says when a tap is not counted. It comes down again as soon as the sound
+// plays or a tap is counted, unless the line has been given something else to say since.
+let tapRefused = "";
+function refuseTap(text) {
+  tapRefused = text;
+  captionStatus(text);
+}
+function tapsCount() {
+  if (tapRefused && $("capStatus").textContent === tapRefused) captionStatus("");
+  tapRefused = "";
+}
+
 // The lines as the text box now has them, keeping the times already given. A reworded line keeps
 // its time. When lines were added or removed, a line keeps its time if its words are still there, in order.
 function syncCaptions() {
@@ -444,10 +456,23 @@ function renderCaptions(focus) {
   if (focus) $("capLines").querySelector(`[data-line="${focus.line}"][data-part="${focus.part}"]`)?.focus();
 }
 
-// Gives the next line the time the sound is at now.
+// Gives the next line the time the sound is at now, and says whether it did. A tap counts only while
+// the sound plays. Before Play every tap would read 0:00.00 and after the end every tap would read
+// the sound's last moment, so those are not counted, and the status line says what to do instead.
 function tapCaption() {
   const caps = captionsOf(state.cut), player = $("capPlayer");
-  if (!player.dataset.take || caps.next >= caps.lines.length) return;
+  if (!player.dataset.take || !caps.lines.length) return false;
+  if (caps.next >= caps.lines.length) {
+    refuseTap("Every line has its time. Press a line's time to tap from that line again.");
+    return false;
+  }
+  if (player.paused || player.ended) {
+    const bare = caps.lines.filter((line) => line.start == null).length;
+    refuseTap(!player.ended ? "Press Play first. A tap counts only while the sound plays."
+      : `The sound has ended${bare ? `, and ${bare} line${bare === 1 ? " still has" : "s still have"} no time` : ""}. Press Play to hear it again.`);
+    return false;
+  }
+  tapsCount();
   if (player.dataset.clock !== caps.clock) {
     // Times counted from the film's start and times counted from the voiceover's cannot share a list.
     if (caps.lines.some((line) => line.start != null)) {
@@ -462,6 +487,7 @@ function tapCaption() {
   renderCaptions();
   if (stay && $("capTap").disabled) $("capPlay").focus();        // the last line is timed: the keyboard is not left on a dead button
   $("capLines").children[Math.min(caps.next, caps.lines.length - 1)]?.scrollIntoView({ block: "nearest" });
+  return true;
 }
 
 // Moves a line a little earlier or later, with its end and its words if it was read from a file with them.
@@ -542,7 +568,10 @@ function setupCaptions() {
     player.play().catch((e) => captionStatus(`The sound could not be played: ${e.message}`));
     if (!$("capTap").disabled) $("capTap").focus();       // so that Space taps from here on
   };
-  $("capPlayer").onplay = $("capPlayer").onpause = () => { $("capPlay").textContent = $("capPlayer").paused ? "Play" : "Pause"; };
+  $("capPlayer").onplay = $("capPlayer").onpause = () => {
+    $("capPlay").textContent = $("capPlayer").paused ? "Play" : "Pause";
+    if (!$("capPlayer").paused) tapsCount();        // "Press Play first" has been done
+  };
   $("capAgain").onclick = () => {
     const caps = captionsOf(state.cut), player = $("capPlayer");
     caps.lines = caps.lines.map((line) => untimed(line.text));
@@ -571,15 +600,45 @@ function setupCaptions() {
       captionStatus(e.message);
     }
   };
-  // While the sound plays, Space taps from anywhere on the page that is not a control of its own:
-  // a text box still takes its space, and a button is still pressed by it.
+  // Space is the tap key, and a tap is timed when the key goes down. A button waits for the key to
+  // come up before it is pressed, which would time every line late by as long as the key was held,
+  // so Space is taken here, on its way down, wherever a tap is what it means:
+  //   on the Tap button, which is where Play leaves the keyboard;
+  //   on a line's time or one of its two small buttons, while the sound plays;
+  //   anywhere on the page that is not a control, while the sound plays or the tap row is in sight.
+  // A text box still takes its space, and Play, Clear, Import and the player are still pressed by it.
+  // A tap that cannot count, because the sound is not playing, changes the status line and nothing else.
+  let held = false;            // Space is down and this took it, so nothing more happens until it comes up
+  const inSight = (node) => { const box = node.getBoundingClientRect(); return box.bottom > 0 && box.top < window.innerHeight; };
   document.addEventListener("keydown", (e) => {
-    if (e.code !== "Space" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    if ($("capPlayer").paused || $("cut").hidden || $("capBody").hidden || $("capOwn").hidden || $("capTapRow").hidden) return;
-    if (e.target.closest && e.target.closest("textarea, input, select, button, a, audio, video, summary, dialog")) return;
-    e.preventDefault();          // or the page scrolls down a screen
-    tapCaption();
+    const on = e.target instanceof Element ? e.target : null;
+    if (e.key === "Enter" && e.repeat && on === $("capTap")) e.preventDefault();      // Enter held down is one tap too
+    if (e.code !== "Space" || e.ctrlKey || e.metaKey || e.altKey) return;
+    if ($("cut").hidden || $("capBody").hidden || $("capOwn").hidden || $("capTapRow").hidden) return;
+    const player = $("capPlayer"), playing = !player.paused && !player.ended;
+    const line = on && on.closest("#capLines button");
+    const taps = on === $("capTap") ? true
+      : line ? playing
+      : on && on.closest("textarea, input, select, button, a, audio, video, summary, dialog") ? false
+      : playing || inSight($("capTapRow"));
+    if (!taps) return;
+    e.preventDefault();          // or the page scrolls down a screen, or the button is pressed when the key comes up
+    if (e.repeat) return;        // a key held down is one tap
+    held = true;
+    if (line && line.dataset.part === "time") captionsOf(state.cut).next = Number(line.dataset.line);   // the line the keyboard is on
+    // The list is built again after a tap, so the keyboard would be left nowhere. It goes to Tap, where the next press is expected.
+    if (tapCaption() && line) ($("capTap").disabled ? $("capPlay") : $("capTap")).focus({ preventScroll: true });
   });
+  // Some browsers still press the button the keyboard is on when the key comes up. That press was counted on the way down.
+  document.addEventListener("keyup", (e) => {
+    if (e.code !== "Space" || !held) return;
+    e.preventDefault();
+    setTimeout(() => { held = false; }, 0);          // after any click this release brings
+  });
+  $("cutCaptions").addEventListener("click", (e) => {
+    if (held && e.detail === 0 && e.target.closest("#capTap, #capLines")) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  window.addEventListener("blur", () => { held = false; });       // the key may come up in another window
 }
 
 $("cutGo").onclick = async () => {
