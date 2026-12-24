@@ -45,7 +45,7 @@ your electricity.
   Type or paste the lyrics or the script, one line per caption, then play the
   soundtrack or the voiceover in the panel and press Space as each line starts.
   A list shows each line's time, and the arrow keys or two small buttons move a
-  line by a tenth of a second. You can import an `.srt` or `.lrc` file instead,
+  line by a tenth of a second. You can import an `.srt`, `.vtt` or `.lrc` file instead,
   or tick "Use the voiceover's words" for a voiceover made here. There are three
   styles: Clean, Karaoke, where each word fills with colour as it is sung, and
   Lower third. The captions are burned into the picture, and the film's card
