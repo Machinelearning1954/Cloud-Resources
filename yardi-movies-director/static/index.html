@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yardi Movies Director</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎬</text></svg>">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="stripe" aria-hidden="true"></div>
+<header class="top">
+  <h1><span aria-hidden="true">🎬</span> Yardi Movies Director</h1>
+  <div class="pills">
+    <span class="pill free" title="No accounts, no subscriptions, no credits, no metering">Free · no credits needed</span>
+    <span class="pill" id="engine">…</span>
+  </div>
+</header>
+
+<p class="notice" id="notice" hidden></p>
+
+<main>
+  <form class="slate" id="slate" autocomplete="off">
+    <div class="seg" role="tablist" aria-label="What to make">
+      <button type="button" role="tab" data-kind="video" aria-selected="true">Video</button>
+      <button type="button" role="tab" data-kind="image" aria-selected="false">Image</button>
+      <button type="button" role="tab" data-kind="music" aria-selected="false">Music</button>
+      <button type="button" role="tab" data-kind="voice" aria-selected="false">Voice</button>
+    </div>
+
+    <label class="battle" id="battleField">
+      <input type="checkbox" id="battle">
+      <span><b>Arena battle</b> Two of your models make this, names hidden. You pick the winner.</span>
+    </label>
+
+    <fieldset id="modelField">
+      <legend>Model</legend>
+      <div class="models" id="models"></div>
+    </fieldset>
+
+    <fieldset id="startField">
+      <legend>Start frame <small>optional: animate a picture</small></legend>
+      <div class="start">
+        <img id="startThumb" alt="" hidden>
+        <span id="startHint">Press “Animate” on an image take, or</span>
+        <label class="link">upload a picture<input id="startUpload" type="file" accept="image/*" hidden></label>
+        <button type="button" class="link" id="startClear" hidden>Remove</button>
+      </div>
+    </fieldset>
+
+    <label class="field">
+      <span id="promptLabel">Scene</span>
+      <textarea id="prompt" rows="5" maxlength="2000" required
+        placeholder="A lighthouse keeper climbs the spiral stairs at dusk, lantern swinging, storm clouds rolling in over the sea"></textarea>
+    </label>
+
+    <div class="field" id="contextField">
+      <div class="field-head">
+        <span id="contextLabel">Context <small>optional</small></span>
+        <button type="button" class="mic" id="contextMic" aria-pressed="false"
+          title="Dictate into the context box">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
+          <span id="contextMicLabel">Speak</span>
+        </button>
+      </div>
+      <textarea id="context" rows="2" maxlength="1000" aria-labelledby="contextLabel"
+        aria-describedby="contextHint contextCount contextStatus"
+        placeholder="Mood, setting, who is in it, style. Added to the end of your scene."></textarea>
+      <div class="hint-row">
+        <p class="hint" id="contextHint">Speak uses your browser's speech recogniser. In Chrome and Edge the audio goes to their speech service.</p>
+        <span class="count" id="contextCount">0 / 1000</span>
+      </div>
+      <p class="hint status" id="contextStatus" role="status" hidden></p>
+    </div>
+
+    <fieldset id="beatField">
+      <legend>Beat maker <small>drums and bass, made here, no model needed</small></legend>
+      <div class="row">
+        <label class="field"><span>Style</span><select id="beatStyle"></select></label>
+        <label class="field"><span>Tempo</span><input id="beatBpm" type="number" min="60" max="180" step="1"></label>
+        <label class="field"><span>Bars</span><select id="beatBars"></select></label>
+      </div>
+      <details id="beatEdit">
+        <summary>Edit the pattern</summary>
+        <p class="hint">Sixteen steps make one bar. Press a square to turn that sound on or off at that step.</p>
+        <div class="grid-scroll"><div class="beat-grid" id="beatGrid" role="group" aria-label="Beat pattern"></div></div>
+        <button type="button" class="link" id="beatReset">Back to the style's own pattern</button>
+      </details>
+      <button type="button" class="action small" id="beatGo">Make beat</button>
+    </fieldset>
+
+    <label class="field" id="lyricsField">
+      <span>Lyrics <small>leave blank for an instrumental</small></span>
+      <textarea id="lyrics" rows="4" maxlength="5000" placeholder="[verse]&#10;Sun come up on the harbour wall&#10;[chorus]&#10;Roll, camera, roll"></textarea>
+    </label>
+
+    <fieldset id="dirField">
+      <legend>Direction <small>added to your scene</small></legend>
+      <div class="chips" id="chips"></div>
+    </fieldset>
+
+    <label class="field" id="lookField">
+      <span>Look</span>
+      <select id="look"></select>
+    </label>
+
+    <div class="row">
+      <label class="field" id="aspectField">
+        <span>Frame</span>
+        <select id="aspect"></select>
+      </label>
+      <label class="field" id="secondsField">
+        <span>Length</span>
+        <select id="seconds"></select>
+      </label>
+      <label class="field" id="musicSecondsField">
+        <span>Length</span>
+        <select id="musicSeconds"></select>
+      </label>
+      <label class="field" id="voiceField">
+        <span>Voice</span>
+        <select id="voice"></select>
+      </label>
+      <label class="field" id="speedField">
+        <span>Pace</span>
+        <select id="speed"></select>
+      </label>
+      <label class="field" id="countField">
+        <span>Takes</span>
+        <select id="count"></select>
+      </label>
+    </div>
+
+    <details id="more">
+      <summary>More controls</summary>
+      <label class="field" id="negativeField">
+        <span>Keep out of frame</span>
+        <input id="negative" type="text" maxlength="2000" placeholder="blurry, subtitles, watermark">
+      </label>
+      <label class="field">
+        <span>Seed <small>blank = random</small></span>
+        <input id="seed" type="number" min="0" max="4294967295" step="1" placeholder="random">
+      </label>
+    </details>
+
+    <button class="action" id="action" type="submit" title="Ctrl + Enter">Action!</button>
+    <p class="error" id="error" role="alert" hidden></p>
+  </form>
+
+  <section class="reel" aria-label="Your takes">
+    <div class="reel-head">
+      <h2>Reel</h2>
+      <div class="filter" id="filter" role="group" aria-label="Show">
+        <button type="button" data-show="all" aria-pressed="true">All</button>
+        <button type="button" data-show="video" aria-pressed="false">Video</button>
+        <button type="button" data-show="image" aria-pressed="false">Image</button>
+        <button type="button" data-show="sound" aria-pressed="false">Sound</button>
+        <button type="button" data-show="movie" aria-pressed="false">Movies</button>
+      </div>
+      <span id="count-label"></span>
+      <div class="own">
+        <button type="button" class="own-pick" id="ownPick" aria-describedby="ownHint">Add your own</button>
+        <input id="ownFile" type="file" multiple hidden aria-label="Files to add to the reel"
+          accept="audio/*,video/*,image/*,.flac,.m4a,.mka,.mkv,.mov,.ogg,.opus,.webm">
+        <label class="check"><input type="checkbox" id="ownSpeech" aria-describedby="ownHint"> <span>Sound I add is a voiceover</span></label>
+        <p class="hint" id="ownHint">Songs, footage and pictures from this computer join the reel as takes. Sound joins as music unless you tick the box.</p>
+        <p class="hint status" id="ownStatus" role="status" hidden></p>
+      </div>
+    </div>
+    <section class="arena" id="arena" aria-label="Arena" hidden>
+      <div class="cut-head">
+        <h3>Arena</h3>
+        <span>Blind battles between your own models</span>
+      </div>
+      <div id="battles"></div>
+      <details id="board">
+        <summary>Your leaderboard</summary>
+        <div id="boardBody"></div>
+      </details>
+    </section>
+    <section class="cut" id="cut" aria-label="Movie cut" hidden>
+      <div class="cut-head">
+        <h3>Movie cut</h3>
+        <span id="cutHint"></span>
+      </div>
+      <ol class="cut-clips" id="cutClips"></ol>
+      <div class="cut-tracks" id="cutTracks"></div>
+      <div class="cut-row">
+        <input id="cutTitle" type="text" maxlength="120" placeholder="Movie title (optional)" aria-label="Movie title">
+        <button type="button" class="action small" id="cutGo">Cut movie</button>
+      </div>
+      <div class="cut-row">
+        <label class="check"><input type="checkbox" id="cutTitleCard"> <span>Open with a title card</span></label>
+        <label class="check" title="Needs a soundtrack. Each clip runs for a whole number of beats."><input type="checkbox" id="cutBeat"> <span>Cut to the beat</span></label>
+        <input id="cutCredits" type="text" maxlength="300" placeholder="End credits (optional)" aria-label="End credits">
+      </div>
+      <fieldset class="cut-sound" id="cutSound">
+        <legend>Sound finish</legend>
+        <div class="cut-row" id="cutDuckRow" hidden>
+          <label class="check"><input type="checkbox" id="cutDuck" checked> <span>Duck music under the voice</span></label>
+          <label class="cut-field"><span>How much</span>
+            <input id="cutDuckAmount" type="range" min="0.1" max="1" step="0.1" value="0.5" aria-label="How much the music drops under the voice"></label>
+        </div>
+        <div class="cut-row" id="cutVoiceRow" hidden>
+          <label class="cut-field"><span>Voiceover starts at</span>
+            <input id="cutVoiceStart" type="number" min="0" max="600" step="0.5" placeholder="auto"
+              aria-label="Voiceover start, in seconds" aria-describedby="cutVoiceHint"><span>s</span></label>
+          <span class="hint" id="cutVoiceHint">Leave it blank and the voice starts when the title card ends, or at the first frame when there is no title card.</span>
+        </div>
+        <div class="cut-row" id="cutFadeRow" hidden>
+          <label class="cut-field"><span>Fade music in</span>
+            <input id="cutFadeIn" type="number" min="0" max="5" step="0.5" placeholder="0" aria-label="Fade music in, in seconds"><span>s</span></label>
+          <label class="cut-field"><span>Fade music out</span>
+            <input id="cutFadeOut" type="number" min="0" max="5" step="0.5" value="1.5" placeholder="0" aria-label="Fade music out, in seconds"><span>s</span></label>
+        </div>
+        <div class="cut-row">
+          <label class="check"><input type="checkbox" id="cutMute"> <span>Mute the clips' own sound</span></label>
+          <label class="cut-field"><span>Level the film</span>
+            <select id="cutLoudness" aria-describedby="cutLoudnessHint">
+              <option value="auto">Automatic</option>
+              <option value="speech">Film with speech, -16 LUFS</option>
+              <option value="music">Music video, -14 LUFS</option>
+              <option value="off">Off</option>
+            </select></label>
+        </div>
+        <p class="hint" id="cutLoudnessHint">Automatic levels the film to -16 LUFS with a voiceover and -14 without. The film's card shows the loudness and the peak that were measured.</p>
+      </fieldset>
+      <fieldset class="cut-sound" id="cutPicture">
+        <legend>Picture finish</legend>
+        <div class="cut-row">
+          <label class="cut-field"><span>Between clips</span>
+            <select id="cutTransition" aria-label="How one clip passes into the next" aria-describedby="cutTransitionHint"></select></label>
+          <label class="cut-field" id="cutOverlapField" hidden><span>lasting</span>
+            <input id="cutOverlap" type="number" min="0.2" max="2" step="0.1" value="0.5" aria-label="How long each transition lasts, in seconds"><span>s</span></label>
+        </div>
+        <p class="hint" id="cutTransitionHint">A transition overlaps two clips, so the film gets shorter by its length at each join. Cut to the beat keeps the film's length and puts the middle of each transition on the beat.</p>
+        <div class="cut-row">
+          <label class="cut-field"><span>Fade film in</span>
+            <input id="cutFilmFadeIn" type="number" min="0" max="5" step="0.5" placeholder="0" aria-label="Fade the film in from black, in seconds"><span>s</span></label>
+          <label class="cut-field"><span>Fade film out</span>
+            <input id="cutFilmFadeOut" type="number" min="0" max="5" step="0.5" placeholder="0" aria-label="Fade the film out to black, in seconds"><span>s</span></label>
+        </div>
+        <div class="cut-row">
+          <label class="cut-field"><span>Look</span>
+            <select id="cutLook" aria-describedby="cutLookHint"></select></label>
+          <button type="button" class="link" id="cutCubeAdd">Add a .cube colour file</button>
+          <input id="cutCube" type="file" accept=".cube" hidden>
+          <button type="button" class="link" id="cutCubeRemove" hidden>Remove this look</button>
+        </div>
+        <img id="cutLookPreview" class="look-preview" alt="" hidden>
+        <p class="hint" id="cutLookHint">A look grades every clip the same way. The title card and the credits keep their own colours.</p>
+      </fieldset>
+      <fieldset class="cut-sound" id="cutCaptions">
+        <legend>Captions</legend>
+        <div class="cut-row">
+          <label class="check"><input type="checkbox" id="capOn" aria-describedby="capHint"> <span>Put lyrics or captions on the film</span></label>
+          <label class="cut-field"><span>Style</span>
+            <select id="capStyle" aria-label="Caption style"></select></label>
+        </div>
+        <div class="cap-body" id="capBody" hidden>
+          <div class="cut-row" id="capVoiceRow" hidden>
+            <label class="check"><input type="checkbox" id="capVoice" aria-describedby="capVoiceHint"> <span>Use the voiceover's words</span></label>
+            <span class="hint" id="capVoiceHint">The voiceover knows when each word is spoken, so its captions need no timing.</span>
+          </div>
+          <div class="cap-body" id="capOwn">
+            <label class="field"><span>Lyrics or script <small>one line per caption</small></span>
+              <textarea id="capText" rows="4" spellcheck="true" aria-describedby="capCount"
+                placeholder="Sun come up on the harbour wall&#10;Roll, camera, roll"></textarea></label>
+            <div class="cut-row">
+              <button type="button" class="link" id="capImport">Import .srt, .vtt or .lrc</button>
+              <input id="capFile" type="file" accept=".srt,.lrc,.vtt,.txt,text/plain" hidden aria-label="A captions file to import">
+              <span class="hint" id="capCount"></span>
+            </div>
+            <div class="cap-tap" id="capTapRow" hidden>
+              <label class="cut-field" id="capAgainstField" hidden><span>Tap to</span>
+                <select id="capAgainst" aria-label="The sound to tap the lines to">
+                  <option value="music">The soundtrack</option>
+                  <option value="voice">The voiceover</option>
+                </select></label>
+              <button type="button" class="cap-btn" id="capPlay" aria-describedby="capTapHint">Play</button>
+              <button type="button" class="cap-btn" id="capTap" aria-describedby="capTapHint">Tap</button>
+              <button type="button" class="link" id="capAgain">Clear the times and start again</button>
+              <audio id="capPlayer" controls preload="metadata" aria-label="The sound to time the lines against"></audio>
+            </div>
+            <p class="hint" id="capTapHint" hidden>Tap to time: play <span id="capSource">the sound</span> and press Space, or the Tap button, as each line starts. Press a line's time to tap from that line again. With a time in focus, the left and right arrow keys move it by a tenth of a second, as the small buttons do.</p>
+            <p class="hint" id="capNoSound" hidden>Add a soundtrack or a voiceover to tap the lines to it. Without times, the lines are spread evenly over the film.</p>
+            <p class="hint status" id="capStatus" role="status" hidden></p>
+            <ol class="cap-lines" id="capLines" aria-label="Caption lines and when each starts"></ol>
+          </div>
+        </div>
+        <p class="hint" id="capHint">Captions are burned into the picture, and the film's card offers them as .srt and .lrc files as well.</p>
+      </fieldset>
+    </section>
+    <div class="takes" id="takes"></div>
+    <p class="empty" id="empty">No takes yet. Describe a scene and call “Action!”</p>
+  </section>
+</main>
+
+<dialog id="viewer" aria-label="Full-size take">
+  <img id="viewerImg" alt="">
+  <form method="dialog"><button class="link">Close</button></form>
+</dialog>
+
+<div class="toast" id="toast" role="status" hidden>
+  <span id="toastText"></span>
+  <button type="button" class="link" id="toastUndo">Undo</button>
+</div>
+
+<footer>
+  Movies, videos, pictures, music and voiceovers run on your own hardware with open-weights models.
+  No credits, no subscription, nothing to buy or top up.
+</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>
